@@ -616,6 +616,7 @@
       }
 
       textarea[readonly] { background: var(--input-readonly); }
+      #output { cursor: copy; }
 
       /* ── Status Line ── */
       .status {
@@ -930,7 +931,7 @@
             <!-- Custom Auth Tokens -->
             <div id="auth-tokens-container" style="display:none; margin-top:10px;">
               <div style="font-size:0.78rem; font-weight:600; color:var(--fg-tertiary); margin-bottom:4px; text-transform:uppercase; letter-spacing:0.04em;">Authorization Token</div>
-              <input id="auth-tokens-input" type="text" spellcheck="false" placeholder="留空默认每账号用自己的 Bearer accessToken。多个账号用英文逗号分隔" style="display:block; width:100%; height:32px; padding:0 10px; border:1px solid var(--separator-strong); border-radius:var(--radius-sm); background:var(--input-bg); color:var(--fg); font-family:var(--mono); font-size:0.8rem; outline:none; box-sizing:border-box;" />
+              <textarea id="auth-tokens-input" spellcheck="false" placeholder="留空默认每账号用自己的 Bearer accessToken。多个账号可用英文逗号、中文逗号或换行分隔" style="display:block; width:100%; min-height:64px; padding:8px 10px; border:1px solid var(--separator-strong); border-radius:var(--radius-sm); background:var(--input-bg); color:var(--fg); font-family:var(--mono); font-size:0.8rem; outline:none; box-sizing:border-box; resize:vertical;"></textarea>
               <div id="auth-tokens-error" style="display:none; margin-top:4px; font-size:0.78rem; color:var(--red);"></div>
             </div>
 
@@ -988,7 +989,7 @@
             <div class="issues" id="issues"></div>
 
             <!-- Output Textarea -->
-            <textarea id="output" readonly spellcheck="false" placeholder="转换后的 JSON 会显示在这里"></textarea>
+            <textarea id="output" readonly spellcheck="false" title="单击复制到剪贴板" placeholder="转换后的 JSON 会显示在这里"></textarea>
 
             <!-- Output Status -->
             <div class="status" id="output-status"><span class="dot"></span>暂无输出。</div>
@@ -1096,6 +1097,85 @@
           const segs = token.split(".");
           if (segs.length < 2) return undefined;
           try { return JSON.parse(decodeBase64Url(segs[1])); } catch { return undefined; }
+        }
+
+        function escapeRawControlCharsInJsonStrings(text) {
+          let out = "";
+          let inString = false;
+          let escaped = false;
+          for (const ch of text) {
+            if (!inString) {
+              out += ch;
+              if (ch === '"') inString = true;
+              continue;
+            }
+            if (escaped) {
+              out += ch;
+              escaped = false;
+              continue;
+            }
+            if (ch === "\\") {
+              out += ch;
+              escaped = true;
+              continue;
+            }
+            if (ch === '"') {
+              out += ch;
+              inString = false;
+              continue;
+            }
+            if (ch === "\n") { out += "\\n"; continue; }
+            if (ch === "\r") { out += "\\r"; continue; }
+            if (ch === "\t") { out += "\\t"; continue; }
+            out += ch;
+          }
+          return out;
+        }
+
+        function parseJsonLenient(text) {
+          try { return JSON.parse(text); }
+          catch (error) {
+            const repaired = escapeRawControlCharsInJsonStrings(text);
+            if (repaired === text) throw error;
+            try { return JSON.parse(repaired); }
+            catch { throw error; }
+          }
+        }
+
+        function splitTopLevelJsonDocuments(text) {
+          const docs = [];
+          let start = -1;
+          let depth = 0;
+          let inString = false;
+          let escaped = false;
+          for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (start < 0) {
+              if (/\s/u.test(ch) || ch === ",") continue;
+              if (ch !== "{" && ch !== "[") return [];
+              start = i;
+              depth = 1;
+              inString = false;
+              escaped = false;
+              continue;
+            }
+            if (inString) {
+              if (escaped) { escaped = false; continue; }
+              if (ch === "\\") { escaped = true; continue; }
+              if (ch === '"') inString = false;
+              continue;
+            }
+            if (ch === '"') { inString = true; continue; }
+            if (ch === "{" || ch === "[") { depth++; continue; }
+            if (ch === "}" || ch === "]") {
+              depth--;
+              if (depth === 0) {
+                docs.push(text.slice(start, i + 1));
+                start = -1;
+              }
+            }
+          }
+          return start < 0 ? docs : [];
         }
 
         function getOpenAIAuthSection(payload) {
@@ -1298,12 +1378,21 @@
           return found;
         }
 
-        function parseInputDocuments(text) {
+        function parseInputDocuments(text, sourceName = "pasted-json") {
           if (typeof text !== "string" || text.trim() === "") return [];
-          let parsed;
-          try { parsed = JSON.parse(text); }
-          catch (error) { throw new Error(`JSON 解析失败：${error.message}`); }
-          return collectSessionLikeObjects(parsed);
+          try { return collectSessionLikeObjects(parseJsonLenient(text), sourceName); }
+          catch (error) {
+            const documents = splitTopLevelJsonDocuments(text);
+            if (documents.length <= 1) throw new Error(`JSON 解析失败：${error.message}`);
+            const found = [];
+            const failures = [];
+            documents.forEach((doc, index) => {
+              try { found.push(...collectSessionLikeObjects(parseJsonLenient(doc), sourceName).map((item) => ({ ...item, path: `$doc[${index}]${item.path.slice(1)}` }))); }
+              catch (docError) { failures.push(`#${index + 1}: ${docError instanceof Error ? docError.message : "解析失败"}`); }
+            });
+            if (failures.length) throw new Error(`JSON 解析失败：${failures.join("; ")}`);
+            return found;
+          }
         }
 
         function convertSession(record, options = {}) {
@@ -1479,7 +1568,7 @@
         function getParsedTokens() {
           const raw = elements.authTokensInput ? elements.authTokensInput.value.trim() : "";
           if (!raw) return null; // 没填 → 每账号用自己的 accessToken
-          return raw.split(",").map((t) => t.trim()).filter((t) => t.length > 0);
+          return raw.split(/[,，\n\r]+/u).map((t) => t.trim()).filter((t) => t.length > 0);
         }
 
         function convertFromText(text) {
@@ -1617,25 +1706,28 @@
           }
         }
 
-        function getDownloadGroups() {
-          const groupMap = new Map();
-          state.converted.forEach((item) => {
-            const key = firstNonEmpty(item.sourceKey, item.sourceName, "pasted-json");
-            if (!groupMap.has(key)) groupMap.set(key, { sourceName: firstNonEmpty(item.sourceName, key, "pasted-json"), converted: [] });
-            groupMap.get(key).converted.push(item);
-          });
-          return Array.from(groupMap.values());
+        function sanitizeDownloadToken(value, fallback = "account") {
+          const base = firstNonEmpty(value, fallback) || fallback;
+          return base.trim().replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 80) || fallback;
         }
 
-        function buildDownloadItems(groups, timestamp, now = new Date()) {
-          return groups.map((group, index) => {
-            const first = group.converted[0];
-            const base = sanitizeFileToken(group.sourceName || first?.email || first?.name || state.format);
-            const suffix = groups.length > 1 ? `.${String(index+1).padStart(2,"0")}` : "";
-            const fileName = `${base}.${state.format}.${timestamp}${suffix}.json`;
-            const jsonText = JSON.stringify(buildOutputDocument(group.converted, now), null, 2);
-            return { fileName, jsonText };
+        function getAccountFileToken(item) {
+          return sanitizeDownloadToken(firstNonEmpty(item?.email, item?.name, item?.sourceName, "account"), "account");
+        }
+
+        function buildDownloadItems(converted, timestamp, now = new Date()) {
+          return converted.map((item) => {
+            const emailToken = getAccountFileToken(item);
+            const fileName = `${state.format}-${emailToken}-${timestamp}.json`;
+            const jsonText = JSON.stringify(buildOutputDocument([item], now), null, 2);
+            return { fileName, jsonText, emailToken };
           });
+        }
+
+        function buildZipFileName(items, timestamp) {
+          const first = items[0]?.emailToken || "account";
+          const last = items[items.length - 1]?.emailToken || first;
+          return `${state.format}-${first}-${last}-${items.length}-${timestamp}.zip`;
         }
 
         function triggerBlobDownload(fileName, blob) {
@@ -1651,12 +1743,11 @@
 
         function downloadOutput() {
           if (!state.outputText) return;
-          const groups = getDownloadGroups();
           const now = new Date();
           const ts = getTimestampToken(now);
-          const items = buildDownloadItems(groups, ts, now);
+          const items = buildDownloadItems(state.converted, ts, now);
           if (items.length === 1) { triggerJsonDownload(items[0].fileName, items[0].jsonText); return; }
-          const zipName = `chatgpt-session.${state.format}.${ts}.zip`;
+          const zipName = buildZipFileName(items, ts);
           const zipBlob = createStoredZipBlob(items.map((i) => ({ name: i.fileName, content: i.jsonText })), now);
           triggerBlobDownload(zipName, zipBlob);
           setStatus(elements.outputStatus, `已开始下载 ZIP，包含 ${items.length} 个 JSON 文件`, "ok");
@@ -1679,10 +1770,9 @@
             for (const [fileIndex, file] of jsonFiles.entries()) {
               try {
                 const text = await file.text();
-                const parsed = JSON.parse(text);
                 const sourceName = file.webkitRelativePath || file.name;
                 const sourceKey = `${fileIndex}:${sourceName}`;
-                const found = collectSessionLikeObjects(parsed, sourceName).map((item) => ({ ...item, sourceKey }));
+                const found = parseInputDocuments(text, sourceName).map((item) => ({ ...item, sourceKey }));
                 if (!found.length) skipped.push({ sourceName, path: "$", reason: "未找到包含 accessToken 和 user/email 的 session 对象" });
                 documents.push(...found);
               } catch (error) {
@@ -1742,6 +1832,7 @@
 
         elements.input.addEventListener("input", scheduleConvert);
         if (elements.authTokensInput) elements.authTokensInput.addEventListener("input", scheduleConvert);
+        elements.output.addEventListener("click", copyOutput);
         elements.copyOutput.addEventListener("click", copyOutput);
         elements.downloadOutput.addEventListener("click", downloadOutput);
         elements.pickFiles.addEventListener("click", () => elements.fileInput.click());

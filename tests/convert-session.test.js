@@ -91,6 +91,7 @@ function loadPageScript() {
     },
   };
 
+  const clipboardWrites = [];
   const context = {
     TextDecoder,
     TextEncoder,
@@ -112,7 +113,7 @@ function loadPageScript() {
     document,
     navigator: {
       clipboard: {
-        async writeText() {},
+        async writeText(text) { clipboardWrites.push(text); },
       },
     },
     setTimeout,
@@ -120,12 +121,16 @@ function loadPageScript() {
 
   vm.runInNewContext(match[1], context, { filename: "docs/index.html" });
 
-  return { blobUrls, downloads, elements, formatButtons };
+  return { blobUrls, clipboardWrites, downloads, elements, formatButtons };
 }
 
 function dispatch(element, type) {
   assert.equal(typeof element.listeners[type], "function", `missing ${type} listener on ${element.selector}`);
   return element.listeners[type]({ target: element });
+}
+
+function flushMicrotasks() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function jwtWithPayload(payload) {
@@ -487,7 +492,123 @@ function testCodexManagerAuthJsonPreservesRealRefreshAndMetadata() {
   assert.equal(authJson.meta.chatgpt_account_id, "chatgpt-account-1");
 }
 
-async function testBatchUploadDownloadsOneZipWithOneJsonPerSourceFile() {
+function testPrettySessionWithRawNewlineInsideSessionTokenParses() {
+  const { elements } = loadPageScript();
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+
+  input.value = `{
+  "user": {
+    "email": "pretty@example.com"
+  },
+  "accessToken": "pretty-access-token",
+  "sessionToken": "header.
+payload.signature"
+}`;
+  dispatch(input, "input");
+
+  const document = JSON.parse(output.value);
+
+  assert.equal(document.accounts.length, 1);
+  assert.equal(document.accounts[0].credentials.email, "pretty@example.com");
+}
+
+function testPastedMultipleTopLevelSessionsParsesOneLineAndPrettyJson() {
+  const { elements } = loadPageScript();
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+
+  const oneLine = JSON.stringify({
+    email: "one-line@example.com",
+    accessToken: "one-line-access-token",
+  });
+  const pretty = `{
+  "user": {
+    "email": "pretty@example.com"
+  },
+  "accessToken": "pretty-access-token",
+  "sessionToken": "header.
+payload.signature"
+}`;
+  input.value = `${oneLine}\n${pretty}`;
+  dispatch(input, "input");
+
+  const document = JSON.parse(output.value);
+
+  assert.equal(document.accounts.length, 2);
+  assert.equal(document.accounts[0].credentials.email, "one-line@example.com");
+  assert.equal(document.accounts[1].credentials.email, "pretty@example.com");
+}
+
+function testCustomAuthTokensAcceptCommaChineseCommaAndNewlineSeparators() {
+  const { elements } = loadPageScript();
+  const input = elements.get("#session-input");
+  const authTokensInput = elements.get("#auth-tokens-input");
+  const output = elements.get("#output");
+
+  authTokensInput.value = "custom-token-1， custom-token-2\ncustom-token-3";
+  input.value = JSON.stringify([
+    {
+      email: "first@example.com",
+      accessToken: "access-token-1",
+    },
+    {
+      email: "second@example.com",
+      accessToken: "access-token-2",
+    },
+    {
+      email: "third@example.com",
+      accessToken: "access-token-3",
+    },
+  ]);
+  dispatch(input, "input");
+
+  const document = JSON.parse(output.value);
+
+  assert.equal(document.accounts.length, 3);
+  assert.equal(document.accounts[0].credentials.headers.authorization, "Bearer custom-token-1");
+  assert.equal(document.accounts[1].credentials.headers.authorization, "Bearer custom-token-2");
+  assert.equal(document.accounts[2].credentials.headers.authorization, "Bearer custom-token-3");
+}
+
+async function testOutputTextareaClickCopiesGeneratedJson() {
+  const { clipboardWrites, elements } = loadPageScript();
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+  const outputStatus = elements.get("#output-status");
+
+  input.value = JSON.stringify({
+    email: "copy@example.com",
+    accessToken: "copy-access-token",
+  });
+  dispatch(input, "input");
+  dispatch(output, "click");
+  await flushMicrotasks();
+
+  assert.equal(clipboardWrites.length, 1);
+  assert.equal(clipboardWrites[0], output.value);
+  assert.equal(outputStatus.textContent, "已复制到剪贴板");
+}
+
+function testSingleAccountDownloadUsesFormatEmailTimestampFileName() {
+  const { downloads, elements } = loadPageScript();
+  const input = elements.get("#session-input");
+  const downloadButton = elements.get("#download-output");
+
+  input.value = JSON.stringify({
+    email: "single@example.com",
+    accessToken: jwtWithPayload({
+      exp: 1780473960,
+    }),
+  });
+  dispatch(input, "input");
+  dispatch(downloadButton, "click");
+
+  assert.equal(downloads.length, 1);
+  assert.match(downloads[0].download, /^sub2api-single@example\.com-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.json$/);
+}
+
+async function testBatchUploadDownloadsOneZipWithOneJsonPerAccount() {
   const { blobUrls, downloads, elements } = loadPageScript();
   const fileInput = elements.get("#file-input");
   const downloadButton = elements.get("#download-output");
@@ -521,12 +642,12 @@ async function testBatchUploadDownloadsOneZipWithOneJsonPerSourceFile() {
   dispatch(downloadButton, "click");
 
   assert.equal(downloads.length, 1);
-  assert.match(downloads[0].download, /^chatgpt-session\.sub2api\.\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$/);
+  assert.match(downloads[0].download, /^sub2api-first@example\.com-second@example\.com-2-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$/);
 
   const entries = await readStoredZipEntries(blobUrls.get(downloads[0].href));
   assert.equal(entries.length, 2);
-  assert.match(entries[0].name, /^first\.sub2api\.\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.01\.json$/);
-  assert.match(entries[1].name, /^second\.sub2api\.\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.02\.json$/);
+  assert.match(entries[0].name, /^sub2api-first@example\.com-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.json$/);
+  assert.match(entries[1].name, /^sub2api-second@example\.com-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.json$/);
 
   const firstDocument = JSON.parse(entries[0].content);
   const secondDocument = JSON.parse(entries[1].content);
@@ -548,7 +669,12 @@ async function main() {
   testCodexAuthJsonPreservesRealRefreshTokenAndIdToken();
   testCodexManagerAuthJsonUsesEmptyRefreshTokenWhenMissing();
   testCodexManagerAuthJsonPreservesRealRefreshAndMetadata();
-  await testBatchUploadDownloadsOneZipWithOneJsonPerSourceFile();
+  testPrettySessionWithRawNewlineInsideSessionTokenParses();
+  testPastedMultipleTopLevelSessionsParsesOneLineAndPrettyJson();
+  testCustomAuthTokensAcceptCommaChineseCommaAndNewlineSeparators();
+  await testOutputTextareaClickCopiesGeneratedJson();
+  testSingleAccountDownloadUsesFormatEmailTimestampFileName();
+  await testBatchUploadDownloadsOneZipWithOneJsonPerAccount();
   console.log("convert-session tests passed");
 }
 
