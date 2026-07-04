@@ -262,7 +262,7 @@
         background: var(--bg);
         padding: 8px 0;
       }
-      .format-bar.is-hidden { display: none; }
+      .format-bar .format-picker.is-hidden { display: none; }
 
       .format-picker {
         display: flex;
@@ -338,9 +338,30 @@
       /* ── Action Buttons (in format bar) ── */
       .format-actions {
         display: flex;
+        align-items: center;
         gap: 6px;
         flex: 0 0 auto;
+        margin-left: auto;
       }
+
+      .download-aggregate {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 34px;
+        padding: 0 8px;
+        border: 1px solid var(--separator);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        color: var(--fg-secondary);
+        font-size: 0.82rem;
+        font-weight: 500;
+        user-select: none;
+        white-space: nowrap;
+      }
+      .download-aggregate input { margin: 0; accent-color: var(--accent); }
+      .download-aggregate.is-disabled { opacity: 0.35; cursor: not-allowed; }
+      .download-aggregate.is-disabled input { cursor: not-allowed; }
 
       .tool-btn {
         display: inline-flex;
@@ -872,8 +893,8 @@
         </div>
         <div class="header-actions">
           <select class="language-select" id="language-select" aria-label="Language">
-            <option value="en" selected>English</option>
-            <option value="zh">中文</option>
+            <option value="en">English</option>
+            <option value="zh" selected>中文</option>
             <option value="ru">Русский</option>
           </select>
           <div class="accent-wrap">
@@ -936,6 +957,10 @@
           <button type="button" data-format="codexmanager" aria-pressed="false">Codex-Manager</button>
         </div>
         <div class="format-actions">
+          <label class="download-aggregate is-disabled" id="download-aggregate-wrap" title="多账号下载时合并成一个 JSON 文件">
+            <input id="download-aggregate" type="checkbox" disabled />
+            <span id="download-aggregate-label">聚合</span>
+          </label>
           <button class="tool-btn" id="copy-output" type="button" disabled title="复制输出">
             <svg viewBox="0 0 20 20"><rect x="5" y="1" width="12" height="15" rx="1.5"/><path d="M2 5v12a2 2 0 002 2h10"/></svg>
           </button>
@@ -967,7 +992,7 @@
             <!-- Collapsible Guide -->
             <button class="guide-toggle" id="guide-toggle" type="button" aria-expanded="false">
               <svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg>
-              如何使用
+              <span id="guide-toggle-label">如何使用</span>
             </button>
             <div class="guide-content" id="guide-content">
               <p>在浏览器登录 ChatGPT，然后打开 <a href="https://chatgpt.com/api/auth/session" target="_blank" rel="noreferrer">chatgpt.com/api/auth/session</a>，复制整段 JSON 粘贴到下方输入框。</p>
@@ -1088,12 +1113,16 @@
           clearInput: document.querySelector("#clear-input"),
           copyOutput: document.querySelector("#copy-output"),
           cpaNotice: document.querySelector("#cpa-notice"),
+          downloadAggregate: document.querySelector("#download-aggregate"),
+          downloadAggregateLabel: document.querySelector("#download-aggregate-label"),
+          downloadAggregateWrap: document.querySelector("#download-aggregate-wrap"),
           downloadOutput: document.querySelector("#download-output"),
           fileInput: document.querySelector("#file-input"),
           formatBar: document.querySelector("#format-bar"),
           formatButtons: Array.from(document.querySelectorAll("[data-format]")),
           guideContent: document.querySelector("#guide-content"),
           guideToggle: document.querySelector("#guide-toggle"),
+          guideToggleLabel: document.querySelector("#guide-toggle-label"),
           input: document.querySelector("#session-input"),
           inputStatus: document.querySelector("#input-status"),
           inputSubtitle: document.querySelector("#input-subtitle"),
@@ -1133,7 +1162,7 @@
             authTokenLabel: "Authorization Token", authTokenPlaceholder: "Leave empty to use each account's own Bearer accessToken. Separate multiple accounts with comma or newline.",
             waitingInput: "Waiting for input.", outputTitle: "Output", outputPlaceholder: "Converted JSON appears here", outputReadonlyTitle: "Click to copy to clipboard", outputEmpty: "No output.",
             statAccounts: "Accounts", statSkipped: "Skipped", thName: "Name", thEmail: "Email", thExpiry: "Expiry", emptyAccounts: "Paste JSON or select files to start converting",
-            noConvertible: "No convertible accounts", copied: "Copied to clipboard", noOutput: "No output", generated: (n) => `Generated ${n} account(s)`, parsed: (n, s) => `Parsed ${n} account(s), skipped ${s}`,
+            noConvertible: "No convertible accounts", copied: "Copied to clipboard", noOutput: "No output", downloadAggregate: "Merge", generated: (n) => `Generated ${n} account(s)`, parsed: (n, s) => `Parsed ${n} account(s), skipped ${s}`,
             readFiles: "Reading files…", noJsonFiles: "No JSON files selected", fileReadSummary: (files, ok, skip) => `Read ${files} file(s), generated ${ok} account(s), skipped ${skip}`,
             tokenMismatch: (tokens, accounts) => `Token count (${tokens}) does not match account count (${accounts})`, autoDetected: (label) => `Detected: ${label}`,
             mismatch: (selected, detected, hint) => `Input type mismatch: current mode is ${selected}, but detected ${detected}. ${hint}`,
@@ -1161,7 +1190,7 @@
             authTokenLabel: "Authorization Token", authTokenPlaceholder: "留空默认每账号用自己的 Bearer accessToken。多个账号可用英文逗号、中文逗号或换行分隔",
             waitingInput: "等待输入。", outputTitle: "输出结果", outputPlaceholder: "转换后的 JSON 会显示在这里", outputReadonlyTitle: "单击复制到剪贴板", outputEmpty: "暂无输出。",
             statAccounts: "账号数", statSkipped: "跳过", thName: "名称", thEmail: "邮箱", thExpiry: "过期", emptyAccounts: "粘贴 JSON 或选择文件开始转换",
-            noConvertible: "没有可转换账号", copied: "已复制到剪贴板", noOutput: "暂无输出", generated: (n) => `已生成 ${n} 个账号`, parsed: (n, s) => `解析完成：${n} 个账号，跳过 ${s} 项`,
+            noConvertible: "没有可转换账号", copied: "已复制到剪贴板", noOutput: "暂无输出", downloadAggregate: "聚合", generated: (n) => `已生成 ${n} 个账号`, parsed: (n, s) => `解析完成：${n} 个账号，跳过 ${s} 项`,
             readFiles: "正在读取文件…", noJsonFiles: "没有选择 JSON 文件", fileReadSummary: (files, ok, skip) => `读取 ${files} 个文件，生成 ${ok} 个账号，跳过 ${skip} 项`,
             tokenMismatch: (tokens, accounts) => `Token 数量 (${tokens}) 与账号数量 (${accounts}) 不匹配`, autoDetected: (label) => `已识别：${label}`,
             mismatch: (selected, detected, hint) => `输入类型不匹配：当前选择 ${selected}，但检测到 ${detected}。${hint}`,
@@ -1189,7 +1218,7 @@
             authTokenLabel: "Authorization Token", authTokenPlaceholder: "Оставьте пустым, чтобы использовать Bearer accessToken каждого аккаунта. Несколько токенов разделяйте запятой или новой строкой.",
             waitingInput: "Ожидание ввода.", outputTitle: "Результат", outputPlaceholder: "Преобразованный JSON появится здесь", outputReadonlyTitle: "Нажмите, чтобы скопировать", outputEmpty: "Нет результата.",
             statAccounts: "Аккаунты", statSkipped: "Пропущено", thName: "Имя", thEmail: "Email", thExpiry: "Истекает", emptyAccounts: "Вставьте JSON или выберите файлы, чтобы начать",
-            noConvertible: "Нет аккаунтов для конвертации", copied: "Скопировано в буфер", noOutput: "Нет результата", generated: (n) => `Создано аккаунтов: ${n}`, parsed: (n, s) => `Разобрано аккаунтов: ${n}, пропущено: ${s}`,
+            noConvertible: "Нет аккаунтов для конвертации", copied: "Скопировано в буфер", noOutput: "Нет результата", downloadAggregate: "Объединить", generated: (n) => `Создано аккаунтов: ${n}`, parsed: (n, s) => `Разобрано аккаунтов: ${n}, пропущено: ${s}`,
             readFiles: "Чтение файлов…", noJsonFiles: "JSON-файлы не выбраны", fileReadSummary: (files, ok, skip) => `Прочитано файлов: ${files}, создано аккаунтов: ${ok}, пропущено: ${skip}`,
             tokenMismatch: (tokens, accounts) => `Количество токенов (${tokens}) не совпадает с количеством аккаунтов (${accounts})`, autoDetected: (label) => `Определено: ${label}`,
             mismatch: (selected, detected, hint) => `Тип ввода не совпадает: выбран режим ${selected}, но обнаружен ${detected}. ${hint}`,
@@ -1208,7 +1237,8 @@
           },
         };
 
-        let currentLanguage = "en";
+        const LANGUAGE_STORAGE_KEY = "converter-language";
+        let currentLanguage = "zh";
         const t = (key) => I18N[currentLanguage][key];
         const noticeFor = (format) => I18N[currentLanguage].notices[format] || "";
         const modeLabel = (format) => I18N[currentLanguage].modeLabels[format] || I18N.en.modeLabels[format] || format;
@@ -1226,10 +1256,7 @@
           const openSourceLink = document.querySelectorAll(".github-link")[1];
           if (openSourceLink && openSourceLink.firstChild) openSourceLink.firstChild.textContent = t("openSource") + " ";
           if (elements.inputSubtitle) elements.inputSubtitle.textContent = t("inputHint");
-          if (elements.guideToggle) {
-            const textNode = Array.from(elements.guideToggle.childNodes || []).find((node) => node.nodeType === 3);
-            if (textNode) textNode.textContent = " " + t("guideToggle");
-          }
+          if (elements.guideToggleLabel) elements.guideToggleLabel.textContent = t("guideToggle");
           const guideParagraphs = elements.guideContent && elements.guideContent.querySelectorAll ? elements.guideContent.querySelectorAll("p") : [];
           if (guideParagraphs[0]) guideParagraphs[0].innerHTML = t("guideSession").replace("{link}", '<a href="https://chatgpt.com/api/auth/session" target="_blank" rel="noreferrer">chatgpt.com/api/auth/session</a>');
           if (guideParagraphs[1]) guideParagraphs[1].textContent = t("guideSources");
@@ -1238,6 +1265,7 @@
           if (elements.pickFiles) elements.pickFiles.textContent = t("pickFiles");
           if (elements.loadExample) elements.loadExample.textContent = t("loadExample");
           if (elements.clearInput) elements.clearInput.textContent = t("clearInput");
+          if (elements.downloadAggregateLabel) elements.downloadAggregateLabel.textContent = t("downloadAggregate");
           const authTokenLabel = document.querySelector("#auth-tokens-container > div:first-child");
           if (authTokenLabel) authTokenLabel.textContent = t("authTokenLabel");
           if (elements.authTokensInput) elements.authTokensInput.placeholder = t("authTokenPlaceholder");
@@ -1256,6 +1284,14 @@
           }
           updateOutput();
           if (!elements.input.value.trim()) setStatus(elements.inputStatus, t("waitingInput"), "");
+        }
+
+        function getInitialLanguage() {
+          if (typeof localStorage !== "undefined") {
+            const storedLanguage = localStorage.getItem(LANGUAGE_STORAGE_KEY) || "";
+            if (I18N[storedLanguage]) return storedLanguage;
+          }
+          return "zh";
         }
 
         function isPlainObject(value) {
@@ -1834,6 +1870,15 @@
           return [];
         }
 
+        function isCpaAuthItem(item) {
+          return Boolean(isPlainObject(item) && firstNonEmpty(
+            item.access_token, item.accessToken, item.id_token, item.idToken, item.refresh_token, item.refreshToken,
+          ) && firstNonEmpty(
+            item.account_id, item.accountId, item.chatgpt_account_id, item.chatgptAccountId,
+            item.account, item.email, item.label,
+          ));
+        }
+
         function accountTypeFromName(name) {
           const text = String(name || "").trim();
           return text ? (text.split("-")[0].trim() || "unknown") : "unknown";
@@ -1953,21 +1998,15 @@
           let parsed;
           try { parsed = parseJsonLenient(text); }
           catch (error) { return undefined; }
-          if (normalizeSub2apiPayload(parsed)) return "sub2api";
-          if (Array.isArray(parsed) && parsed.some((item) => isPlainObject(item) && isPlainObject(item.credentials) && isSub2apiAccountItem(item))) return "sub2api";
+          const cpaItems = normalizeCpaInput(parsed);
+          if (cpaItems.length && cpaItems.some(isCpaAuthItem)) return "cpa";
+          if (extractSub2apiPayload(parsed)) return "sub2api";
           try {
             const sessions = parseInputDocuments(text);
             if (sessions.some((item) => isPlainObject(item.value) && firstNonEmpty(
               item.value.accessToken, item.value.tokens?.accessToken, item.value.token?.accessToken, item.value.credentials?.accessToken,
             ))) return "session";
           } catch (error) {}
-          const cpaItems = normalizeCpaInput(parsed);
-          if (cpaItems.length && cpaItems.some((item) => isPlainObject(item) && firstNonEmpty(
-            item.access_token, item.id_token, item.refresh_token,
-          ) && firstNonEmpty(
-            item.account_id, item.accountId, item.chatgpt_account_id, item.chatgptAccountId,
-            item.email, item.account, item.label,
-          ))) return "cpa";
           try { if (parseInputDocuments(text).length) return "session"; }
           catch (error) {}
           return undefined;
@@ -1998,12 +2037,23 @@
           throw new Error(I18N[currentLanguage].mismatch(getSourceFormatLabel(state.sourceFormat), getDetectedSourceTypeLabel(detected), getSourceFormatSwitchHint(detected)));
         }
 
+        function assertSessionInputMatches(text) {
+          if (state.sourceFormat !== "session") return;
+          const detected = detectInputSourceFormat(text);
+          if (detected === "session") return;
+          if (detected) throw new Error(I18N[currentLanguage].mismatch(getSourceFormatLabel("session"), getDetectedSourceTypeLabel(detected), getSourceFormatSwitchHint(detected)));
+          try { parseJsonLenient(text); }
+          catch { return; }
+          throw new Error(currentLanguage === "zh" ? "输入类型不匹配：当前选择 Session JSON，但输入不是 Session JSON。" : currentLanguage === "ru" ? "Тип ввода не совпадает: выбран Session JSON, но ввод не является Session JSON." : "Input type mismatch: current mode is Session JSON, but the input is not Session JSON.");
+        }
+
         function applySourceFormat(format, options = {}) {
           const next = format || "session";
           state.sourceFormat = next;
           if (elements.sourceFormat && elements.sourceFormat.value !== next) elements.sourceFormat.value = next;
           if (elements.inputSubtitle) elements.inputSubtitle.textContent = "粘贴或拖入 JSON 文件";
-          if (elements.formatBar) elements.formatBar.classList.toggle("is-hidden", next !== "session");
+          const formatPicker = elements.formatBar ? elements.formatBar.querySelector(".format-picker") : null;
+          if (formatPicker) formatPicker.classList.toggle("is-hidden", next !== "session");
           if (!options.silent && elements.inputStatus) {
             const label = getSourceFormatLabel(next);
             setStatus(elements.inputStatus, I18N[currentLanguage].autoDetected(label), "ok");
@@ -2044,6 +2094,7 @@
           elements.output.value = state.outputText;
           elements.copyOutput.disabled = !state.outputText;
           elements.downloadOutput.disabled = !state.outputText;
+          updateDownloadAggregateControl();
           elements.statCount.textContent = String(state.converted.length);
           elements.statErrors.textContent = String(state.skipped.length);
           elements.outputSubtitle.textContent = state.sourceFormat === "cpa" ? "Sub2api 格式" : "CPA 格式";
@@ -2151,6 +2202,7 @@
           elements.output.value = outputText;
           elements.copyOutput.disabled = !outputText;
           elements.downloadOutput.disabled = !outputText;
+          updateDownloadAggregateControl();
           elements.statCount.textContent = String(state.converted.length);
           elements.statErrors.textContent = String(state.skipped.length);
           elements.outputSubtitle.textContent = state.sourceFormat === "session" ? OUTPUT_LABELS[state.format] : (state.sourceFormat === "cpa" ? "Sub2api 格式" : "CPA 格式");
@@ -2227,8 +2279,10 @@
           elements.issues.innerHTML = state.skipped.map((item) => `<div>${escapeHtml(item.sourceName||"input")} ${escapeHtml(item.path||"")}: ${escapeHtml(item.reason)}</div>`).join("");
         }
 
+        let lastCheckedInputValue = "";
         function scheduleConvert() {
           const text = elements.input.value;
+          lastCheckedInputValue = text;
           if (!text.trim()) {
             state.converted = []; state.skipped = []; state.sessions = [];
             if (!elements.sourceFormatTouched) applySourceFormat("session", { silent: true });
@@ -2238,8 +2292,8 @@
             return;
           }
           try {
-            maybeAutoDetectSourceFormat(text);
             validateSelectedSourceFormat(text);
+            assertSessionInputMatches(text);
             convertFromText(text);
             if (state.converted.length) {
               setStatus(elements.inputStatus, t("parsed")(state.converted.length, state.skipped.length), "ok");
@@ -2252,6 +2306,12 @@
             state.outputText = ""; updateOutput();
             setStatus(elements.inputStatus, error instanceof Error ? error.message : fallbackMessage, "error");
           }
+        }
+
+        function scheduleConvertIfInputChanged() {
+          const currentValue = elements.input.value;
+          if (currentValue === lastCheckedInputValue) return;
+          scheduleConvert();
         }
 
         function sanitizeDownloadToken(value, fallback = "account") {
@@ -2278,6 +2338,20 @@
           return `${state.format}-${first}-${last}-${items.length}-${timestamp}.zip`;
         }
 
+        function buildAggregateFileName(items, timestamp) {
+          const first = items[0]?.emailToken || "account";
+          const last = items[items.length - 1]?.emailToken || first;
+          return `${state.format}-${first}-${last}-${items.length}-${timestamp}.json`;
+        }
+
+        function updateDownloadAggregateControl() {
+          if (!elements.downloadAggregate) return;
+          const canAggregate = state.converted.length > 1;
+          elements.downloadAggregate.disabled = !canAggregate;
+          if (!canAggregate) elements.downloadAggregate.checked = false;
+          if (elements.downloadAggregateWrap) elements.downloadAggregateWrap.classList.toggle("is-disabled", !canAggregate);
+        }
+
         function triggerBlobDownload(fileName, blob) {
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a"); a.href = url; a.download = fileName;
@@ -2295,6 +2369,11 @@
           const ts = getTimestampToken(now);
           const items = buildDownloadItems(state.converted, ts, now);
           if (items.length === 1) { triggerJsonDownload(items[0].fileName, items[0].jsonText); return; }
+          if (elements.downloadAggregate?.checked) {
+            triggerJsonDownload(buildAggregateFileName(items, ts), state.outputText);
+            setStatus(elements.outputStatus, currentLanguage === "zh" ? `已开始下载聚合 JSON，包含 ${items.length} 个账号` : currentLanguage === "ru" ? `Началась загрузка объединенного JSON, аккаунтов: ${items.length}` : `Started merged JSON download with ${items.length} account(s)`, "ok");
+            return;
+          }
           const zipName = buildZipFileName(items, ts);
           const zipBlob = createStoredZipBlob(items.map((i) => ({ name: i.fileName, content: i.jsonText })), now);
           triggerBlobDownload(zipName, zipBlob);
@@ -2379,13 +2458,23 @@
           });
         });
 
-        if (elements.languageSelect) elements.languageSelect.addEventListener("change", () => applyLanguage(elements.languageSelect.value));
+        if (elements.languageSelect) elements.languageSelect.addEventListener("change", () => {
+          applyLanguage(elements.languageSelect.value);
+          if (typeof localStorage !== "undefined") localStorage.setItem(LANGUAGE_STORAGE_KEY, currentLanguage);
+        });
         if (elements.sourceFormat) elements.sourceFormat.addEventListener("change", () => {
           elements.sourceFormatTouched = true;
           applySourceFormat(elements.sourceFormat.value || "session", { silent: true });
           scheduleConvert();
         });
         elements.input.addEventListener("input", scheduleConvert);
+        elements.input.addEventListener("change", scheduleConvert);
+        elements.input.addEventListener("keyup", scheduleConvert);
+        elements.input.addEventListener("paste", () => setTimeout(scheduleConvertIfInputChanged, 0));
+        elements.input.addEventListener("drop", () => setTimeout(scheduleConvertIfInputChanged, 0));
+        elements.input.addEventListener("focus", scheduleConvertIfInputChanged);
+        elements.input.addEventListener("blur", scheduleConvertIfInputChanged);
+        setInterval(scheduleConvertIfInputChanged, 250);
         if (elements.authTokensInput) elements.authTokensInput.addEventListener("input", scheduleConvert);
         elements.output.addEventListener("click", copyOutput);
         elements.copyOutput.addEventListener("click", copyOutput);
@@ -2494,7 +2583,7 @@
           });
         }
 
-        applyLanguage("en");
+        applyLanguage(getInitialLanguage());
       })();
     </script>
   </body>
