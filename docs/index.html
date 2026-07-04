@@ -847,7 +847,14 @@
       @media (max-width: 860px) {
         .workspace { grid-template-columns: 1fr; }
         .format-bar { flex-wrap: wrap; }
-        .header-actions { width: 100%; justify-content: flex-start; }
+        .header-actions {
+          width: 100%;
+          justify-content: flex-start;
+          flex-wrap: wrap;
+          min-width: 0;
+        }
+        .header-actions > * { flex: 0 0 auto; }
+        .github-link { max-width: 100%; }
         .col-expiry,
         td:nth-child(3),
         th:nth-child(3) {
@@ -859,7 +866,8 @@
           right: auto;
           left: 0;
           min-width: 180px;
-          max-width: calc(100vw - 24px);
+          width: min(200px, calc(100vw - 36px));
+          max-width: calc(100vw - 36px);
         }
         .accent-swatches { gap: 4px; }
         .accent-dot { width: 22px; height: 22px; }
@@ -867,8 +875,34 @@
 
       @media (max-width: 480px) {
         .app { padding: 12px 14px 32px; }
+        .header { gap: 10px; }
+        .header-actions { gap: 6px; }
+        .language-select { max-width: 110px; padding: 0 8px; }
+        .github-link { height: 30px; padding: 0 8px; font-size: 0.78rem; }
+        .theme-toggle { width: 30px; height: 30px; }
+        .accent-trigger { height: 30px; }
+        .format-bar { align-items: stretch; gap: 8px; }
+        .format-picker {
+          flex: 1 0 100%;
+          width: 100%;
+        }
+        .format-actions {
+          width: 100%;
+          margin-left: 0;
+          justify-content: flex-end;
+        }
+        .download-aggregate { flex: 1 1 auto; justify-content: center; max-width: 120px; }
+        .card { min-width: 0; }
         .card-header { padding: 14px 16px 0; }
         .card-body { padding: 12px 16px 16px; }
+        textarea {
+          font-size: 0.78rem;
+          min-height: 120px;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          word-break: break-word;
+        }
+        #auth-tokens-input { min-height: 72px !important; }
         .summary { grid-template-columns: 1fr; }
         .format-picker button { padding: 0 10px; font-size: 0.78rem; }
       }
