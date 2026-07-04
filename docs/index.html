@@ -174,6 +174,23 @@
         align-items: center;
       }
 
+      .language-select {
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--separator-strong);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--fg-secondary);
+        font-size: 0.82rem;
+        font-weight: 600;
+        outline: none;
+        cursor: pointer;
+      }
+      .language-select:focus {
+        border-color: var(--accent-border);
+        color: var(--accent);
+      }
+
       .github-link {
         display: inline-flex;
         align-items: center;
@@ -245,6 +262,7 @@
         background: var(--bg);
         padding: 8px 0;
       }
+      .format-bar.is-hidden { display: none; }
 
       .format-picker {
         display: flex;
@@ -284,6 +302,37 @@
       .format-picker button:not([aria-pressed="true"]):hover {
         color: var(--fg);
         background: var(--surface-secondary);
+      }
+
+      .source-select {
+        appearance: none;
+        max-width: 100%;
+        padding: 0 22px 0 0;
+        border: 0;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        letter-spacing: inherit;
+        outline: none;
+        cursor: pointer;
+      }
+      .source-select:focus {
+        color: var(--accent);
+      }
+      .source-title {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .source-title::after {
+        content: "⌄";
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-48%);
+        color: var(--fg-secondary);
+        font-size: 0.9rem;
+        pointer-events: none;
       }
 
       /* ── Action Buttons (in format bar) ── */
@@ -822,6 +871,11 @@
           </div>
         </div>
         <div class="header-actions">
+          <select class="language-select" id="language-select" aria-label="Language">
+            <option value="en" selected>English</option>
+            <option value="zh">中文</option>
+            <option value="ru">Русский</option>
+          </select>
           <div class="accent-wrap">
             <button class="accent-trigger" id="accent-trigger" type="button" title="强调色">
               <span class="accent-trigger-dot" id="accent-trigger-dot"></span>
@@ -871,7 +925,7 @@
       </header>
 
       <!-- ═══ Format Picker ═══ -->
-      <div class="format-bar">
+      <div class="format-bar" id="format-bar">
         <div class="format-picker" role="group" aria-label="输出格式">
           <button type="button" data-format="sub2api" aria-pressed="true">Sub2api</button>
           <button type="button" data-format="cpa" aria-pressed="false">CPA</button>
@@ -898,8 +952,14 @@
         <section class="card">
           <div class="card-header">
             <div>
-              <h2>Session JSON</h2>
-              <div class="card-header-sub">粘贴或拖入 JSON 文件</div>
+              <h2 class="source-title">
+                <select class="source-select" id="source-format" aria-label="输入 JSON 类型">
+                  <option value="session" selected>Session JSON</option>
+                  <option value="sub2api">Sub2api → CPA</option>
+                  <option value="cpa">CPA → Sub2api</option>
+                </select>
+              </h2>
+              <div class="card-header-sub" id="input-subtitle">粘贴或拖入 JSON 文件</div>
             </div>
           </div>
           <div class="card-body">
@@ -1012,6 +1072,7 @@
 
         const state = {
           format: "sub2api",
+          sourceFormat: "session",
           sessions: [],
           converted: [],
           skipped: [],
@@ -1029,17 +1090,22 @@
           cpaNotice: document.querySelector("#cpa-notice"),
           downloadOutput: document.querySelector("#download-output"),
           fileInput: document.querySelector("#file-input"),
+          formatBar: document.querySelector("#format-bar"),
           formatButtons: Array.from(document.querySelectorAll("[data-format]")),
           guideContent: document.querySelector("#guide-content"),
           guideToggle: document.querySelector("#guide-toggle"),
           input: document.querySelector("#session-input"),
           inputStatus: document.querySelector("#input-status"),
+          inputSubtitle: document.querySelector("#input-subtitle"),
           issues: document.querySelector("#issues"),
+          languageSelect: document.querySelector("#language-select"),
           loadExample: document.querySelector("#load-example"),
           output: document.querySelector("#output"),
           outputStatus: document.querySelector("#output-status"),
           outputSubtitle: document.querySelector("#output-subtitle"),
           pickFiles: document.querySelector("#pick-files"),
+          sourceFormat: document.querySelector("#source-format"),
+          sourceFormatTouched: false,
           statCount: document.querySelector("#stat-count"),
           statErrors: document.querySelector("#stat-errors"),
         };
@@ -1054,6 +1120,143 @@
         };
 
         const AXONHUB_PLACEHOLDER_REFRESH_TOKEN = "__missing_refresh_token__";
+
+        const I18N = {
+          en: {
+            badges: ["Local in browser", "No token upload", "No storage writes"],
+            accentTitle: "Accent color", themeTitle: "Toggle theme", openSource: "Open source",
+            inputHint: "Paste or drop a JSON file", guideToggle: "How to use",
+            guideSession: "Log in to ChatGPT in your browser, open {link}, then copy the full JSON into the input box below.",
+            guideSources: "You can also drop or select 9router, Codex auth.json, Axonhub, or Codex-Manager JSON files.",
+            guideWarning: "OpenAI restricts bypassing phone verification through Web sessions. This page only converts formats. accessToken and sessionToken are login credentials — do not share them.",
+            pickFiles: "📁 Choose files", loadExample: "✏️ Example", clearInput: "✕ Clear",
+            authTokenLabel: "Authorization Token", authTokenPlaceholder: "Leave empty to use each account's own Bearer accessToken. Separate multiple accounts with comma or newline.",
+            waitingInput: "Waiting for input.", outputTitle: "Output", outputPlaceholder: "Converted JSON appears here", outputReadonlyTitle: "Click to copy to clipboard", outputEmpty: "No output.",
+            statAccounts: "Accounts", statSkipped: "Skipped", thName: "Name", thEmail: "Email", thExpiry: "Expiry", emptyAccounts: "Paste JSON or select files to start converting",
+            noConvertible: "No convertible accounts", copied: "Copied to clipboard", noOutput: "No output", generated: (n) => `Generated ${n} account(s)`, parsed: (n, s) => `Parsed ${n} account(s), skipped ${s}`,
+            readFiles: "Reading files…", noJsonFiles: "No JSON files selected", fileReadSummary: (files, ok, skip) => `Read ${files} file(s), generated ${ok} account(s), skipped ${skip}`,
+            tokenMismatch: (tokens, accounts) => `Token count (${tokens}) does not match account count (${accounts})`, autoDetected: (label) => `Detected: ${label}`,
+            mismatch: (selected, detected, hint) => `Input type mismatch: current mode is ${selected}, but detected ${detected}. ${hint}`,
+            switchHints: { session: "Switch to Session JSON and choose the target output format above.", sub2api: "Switch to Sub2api → CPA.", cpa: "Switch to CPA → Sub2api." },
+            detectedLabels: { session: "Session JSON", sub2api: "Sub2api JSON", cpa: "CPA JSON" },
+            modeLabels: { session: "Session JSON", sub2api: "Sub2api → CPA", cpa: "CPA → Sub2api" },
+            notices: {
+              sub2api: "When an account lacks a real refresh_token, expires_at uses the access_token JWT expiry and auto_pause_on_expired is true.",
+              cpa: "Without a real refresh_token, the access_token cannot refresh after it expires.",
+              cockpit: "Without a real refresh_token, the access_token cannot refresh after it expires.",
+              "9router": "Without a real refresh_token, the access_token becomes unusable after expiry; add one as soon as possible.",
+              codex: "Without a real refresh_token, the access_token cannot refresh after it expires.",
+              axonhub: "When refresh_token is missing, write placeholder <code>__missing_refresh_token__</code>; the access token cannot refresh after expiry.",
+              codexmanager: "Without a real refresh_token, the access_token cannot refresh after it expires.",
+            },
+          },
+          zh: {
+            badges: ["浏览器本地", "不上传 token", "不写入存储"],
+            accentTitle: "强调色", themeTitle: "切换亮暗模式", openSource: "开源",
+            inputHint: "粘贴或拖入 JSON 文件", guideToggle: "如何使用",
+            guideSession: "在浏览器登录 ChatGPT，然后打开 {link}，复制整段 JSON 粘贴到下方输入框。",
+            guideSources: "也支持拖入或选择 9router、Codex auth.json、Axonhub、Codex-Manager JSON 文件。",
+            guideWarning: "OpenAI 已限制通过 Web session 绕过手机绑定验证；本页面仅做格式转换。accessToken 和 sessionToken 等同登录凭证，不要发给别人。",
+            pickFiles: "📁 选择文件", loadExample: "✏️ 示例", clearInput: "✕ 清空",
+            authTokenLabel: "Authorization Token", authTokenPlaceholder: "留空默认每账号用自己的 Bearer accessToken。多个账号可用英文逗号、中文逗号或换行分隔",
+            waitingInput: "等待输入。", outputTitle: "输出结果", outputPlaceholder: "转换后的 JSON 会显示在这里", outputReadonlyTitle: "单击复制到剪贴板", outputEmpty: "暂无输出。",
+            statAccounts: "账号数", statSkipped: "跳过", thName: "名称", thEmail: "邮箱", thExpiry: "过期", emptyAccounts: "粘贴 JSON 或选择文件开始转换",
+            noConvertible: "没有可转换账号", copied: "已复制到剪贴板", noOutput: "暂无输出", generated: (n) => `已生成 ${n} 个账号`, parsed: (n, s) => `解析完成：${n} 个账号，跳过 ${s} 项`,
+            readFiles: "正在读取文件…", noJsonFiles: "没有选择 JSON 文件", fileReadSummary: (files, ok, skip) => `读取 ${files} 个文件，生成 ${ok} 个账号，跳过 ${skip} 项`,
+            tokenMismatch: (tokens, accounts) => `Token 数量 (${tokens}) 与账号数量 (${accounts}) 不匹配`, autoDetected: (label) => `已识别：${label}`,
+            mismatch: (selected, detected, hint) => `输入类型不匹配：当前选择 ${selected}，但检测到 ${detected}。${hint}`,
+            switchHints: { session: "请切换到 Session JSON，并在上方选择目标输出格式。", sub2api: "请切换到 Sub2api → CPA。", cpa: "请切换到 CPA → Sub2api。" },
+            detectedLabels: { session: "Session JSON", sub2api: "Sub2api JSON", cpa: "CPA JSON" },
+            modeLabels: { session: "Session JSON", sub2api: "Sub2api → CPA", cpa: "CPA → Sub2api" },
+            notices: {
+              sub2api: "account 缺少真实 refresh_token 时，expires_at 使用 access_token 的 JWT 过期时间，auto_pause_on_expired 为 true，到期自动暂停。",
+              cpa: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
+              cockpit: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
+              "9router": "缺少真实 refresh_token 时 access_token 过期后不可用，建议尽快补充。",
+              codex: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
+              axonhub: "缺少真实 refresh_token 时写入占位符 <code>__missing_refresh_token__</code>，access token 过期后不能自动刷新。",
+              codexmanager: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
+            },
+          },
+          ru: {
+            badges: ["Локально в браузере", "Токены не загружаются", "Без записи в хранилище"],
+            accentTitle: "Акцентный цвет", themeTitle: "Переключить тему", openSource: "Исходный код",
+            inputHint: "Вставьте или перетащите JSON-файл", guideToggle: "Как использовать",
+            guideSession: "Войдите в ChatGPT в браузере, откройте {link}, затем скопируйте весь JSON в поле ниже.",
+            guideSources: "Также можно перетащить или выбрать JSON-файлы 9router, Codex auth.json, Axonhub или Codex-Manager.",
+            guideWarning: "OpenAI ограничивает обход проверки телефона через Web session. Эта страница только конвертирует форматы. accessToken и sessionToken являются учетными данными — не передавайте их другим.",
+            pickFiles: "📁 Выбрать файлы", loadExample: "✏️ Пример", clearInput: "✕ Очистить",
+            authTokenLabel: "Authorization Token", authTokenPlaceholder: "Оставьте пустым, чтобы использовать Bearer accessToken каждого аккаунта. Несколько токенов разделяйте запятой или новой строкой.",
+            waitingInput: "Ожидание ввода.", outputTitle: "Результат", outputPlaceholder: "Преобразованный JSON появится здесь", outputReadonlyTitle: "Нажмите, чтобы скопировать", outputEmpty: "Нет результата.",
+            statAccounts: "Аккаунты", statSkipped: "Пропущено", thName: "Имя", thEmail: "Email", thExpiry: "Истекает", emptyAccounts: "Вставьте JSON или выберите файлы, чтобы начать",
+            noConvertible: "Нет аккаунтов для конвертации", copied: "Скопировано в буфер", noOutput: "Нет результата", generated: (n) => `Создано аккаунтов: ${n}`, parsed: (n, s) => `Разобрано аккаунтов: ${n}, пропущено: ${s}`,
+            readFiles: "Чтение файлов…", noJsonFiles: "JSON-файлы не выбраны", fileReadSummary: (files, ok, skip) => `Прочитано файлов: ${files}, создано аккаунтов: ${ok}, пропущено: ${skip}`,
+            tokenMismatch: (tokens, accounts) => `Количество токенов (${tokens}) не совпадает с количеством аккаунтов (${accounts})`, autoDetected: (label) => `Определено: ${label}`,
+            mismatch: (selected, detected, hint) => `Тип ввода не совпадает: выбран режим ${selected}, но обнаружен ${detected}. ${hint}`,
+            switchHints: { session: "Переключитесь на Session JSON и выберите целевой формат выше.", sub2api: "Переключитесь на Sub2api → CPA.", cpa: "Переключитесь на CPA → Sub2api." },
+            detectedLabels: { session: "Session JSON", sub2api: "Sub2api JSON", cpa: "CPA JSON" },
+            modeLabels: { session: "Session JSON", sub2api: "Sub2api → CPA", cpa: "CPA → Sub2api" },
+            notices: {
+              sub2api: "Если у аккаунта нет настоящего refresh_token, expires_at берется из JWT access_token, а auto_pause_on_expired включается.",
+              cpa: "Без настоящего refresh_token access_token не сможет обновиться после истечения срока.",
+              cockpit: "Без настоящего refresh_token access_token не сможет обновиться после истечения срока.",
+              "9router": "Без настоящего refresh_token access_token станет недействительным после истечения срока; добавьте его как можно скорее.",
+              codex: "Без настоящего refresh_token access_token не сможет обновиться после истечения срока.",
+              axonhub: "Если refresh_token отсутствует, записывается placeholder <code>__missing_refresh_token__</code>; access token не сможет обновиться после истечения срока.",
+              codexmanager: "Без настоящего refresh_token access_token не сможет обновиться после истечения срока.",
+            },
+          },
+        };
+
+        let currentLanguage = "en";
+        const t = (key) => I18N[currentLanguage][key];
+        const noticeFor = (format) => I18N[currentLanguage].notices[format] || "";
+        const modeLabel = (format) => I18N[currentLanguage].modeLabels[format] || I18N.en.modeLabels[format] || format;
+        const detectedLabel = (format) => I18N[currentLanguage].detectedLabels[format] || I18N.en.detectedLabels[format] || format;
+
+        function applyLanguage(lang = currentLanguage) {
+          currentLanguage = I18N[lang] ? lang : "en";
+          document.documentElement.lang = currentLanguage === "zh" ? "zh-CN" : currentLanguage;
+          if (elements.languageSelect) elements.languageSelect.value = currentLanguage;
+          document.querySelectorAll(".header-badges .badge").forEach((node, index) => { node.textContent = t("badges")[index] || node.textContent; });
+          const accentTrigger = document.querySelector("#accent-trigger");
+          if (accentTrigger) accentTrigger.title = t("accentTitle");
+          const themeToggleNode = document.querySelector("#theme-toggle");
+          if (themeToggleNode) themeToggleNode.title = t("themeTitle");
+          const openSourceLink = document.querySelectorAll(".github-link")[1];
+          if (openSourceLink && openSourceLink.firstChild) openSourceLink.firstChild.textContent = t("openSource") + " ";
+          if (elements.inputSubtitle) elements.inputSubtitle.textContent = t("inputHint");
+          if (elements.guideToggle) {
+            const textNode = Array.from(elements.guideToggle.childNodes || []).find((node) => node.nodeType === 3);
+            if (textNode) textNode.textContent = " " + t("guideToggle");
+          }
+          const guideParagraphs = elements.guideContent && elements.guideContent.querySelectorAll ? elements.guideContent.querySelectorAll("p") : [];
+          if (guideParagraphs[0]) guideParagraphs[0].innerHTML = t("guideSession").replace("{link}", '<a href="https://chatgpt.com/api/auth/session" target="_blank" rel="noreferrer">chatgpt.com/api/auth/session</a>');
+          if (guideParagraphs[1]) guideParagraphs[1].textContent = t("guideSources");
+          const guideWarning = elements.guideContent && elements.guideContent.querySelector ? elements.guideContent.querySelector(".guide-warning") : null;
+          if (guideWarning) guideWarning.textContent = t("guideWarning");
+          if (elements.pickFiles) elements.pickFiles.textContent = t("pickFiles");
+          if (elements.loadExample) elements.loadExample.textContent = t("loadExample");
+          if (elements.clearInput) elements.clearInput.textContent = t("clearInput");
+          const authTokenLabel = document.querySelector("#auth-tokens-container > div:first-child");
+          if (authTokenLabel) authTokenLabel.textContent = t("authTokenLabel");
+          if (elements.authTokensInput) elements.authTokensInput.placeholder = t("authTokenPlaceholder");
+          const outputTitle = document.querySelector(".workspace section:nth-of-type(2) h2");
+          if (outputTitle) outputTitle.textContent = t("outputTitle");
+          const statLabels = document.querySelectorAll(".stat-label");
+          if (statLabels[0]) statLabels[0].textContent = t("statAccounts");
+          if (statLabels[1]) statLabels[1].textContent = t("statSkipped");
+          const headers = document.querySelectorAll("thead th");
+          if (headers[0]) headers[0].textContent = t("thName");
+          if (headers[1]) headers[1].textContent = t("thEmail");
+          if (headers[2]) headers[2].textContent = t("thExpiry");
+          if (elements.output) {
+            elements.output.placeholder = t("outputPlaceholder");
+            elements.output.title = t("outputReadonlyTitle");
+          }
+          updateOutput();
+          if (!elements.input.value.trim()) setStatus(elements.inputStatus, t("waitingInput"), "");
+        }
 
         function isPlainObject(value) {
           return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -1430,6 +1633,11 @@
             normalizeTimestamp(record.expires), normalizeTimestamp(record.expiresAt),
             normalizeTimestamp(record.expired), normalizeTimestamp(record.expires_at),
           );
+          const displayExpiresAtRaw = getFirstPresent(
+            record.expired, record.expires, record.expiresAt, record.expires_at,
+            record.credentials?.expired, record.credentials?.expires, record.credentials?.expiresAt, record.credentials?.expires_at,
+            expiresAt,
+          );
           const email = firstNonEmpty(
             record.user?.email, record.email, record.meta?.label, record.label,
             record.credentials?.email, record.providerSpecificData?.email,
@@ -1545,7 +1753,7 @@
 
           return {
             sourceKey: options.sourceKey, sourceName, sourcePath: options.sourcePath,
-            email, name, expiresAt, accessTokenExpiresAt,
+            email, name, expiresAt, accessTokenExpiresAt, displayExpiresAtRaw,
             cpa, cockpit, nineRouter, codexAuthJson, axonHub, codexManager, sub2apiAccount,
           };
         }
@@ -1554,7 +1762,299 @@
           return { exported_at: normalizeTimestamp(now), proxies: [], accounts: converted.map((i) => i.sub2apiAccount) };
         }
 
+        function arrayFromListOrMap(value) {
+          if (Array.isArray(value)) return value;
+          if (!isPlainObject(value)) return [];
+          return Object.entries(value).map(([key, item]) => isPlainObject(item) ? { id: item.id || key, ...item } : item);
+        }
+
+        function isSub2apiAccountItem(item) {
+          return Boolean(isPlainObject(item) && (
+            isPlainObject(item.credentials) || item.access_token || item.accessToken || item.refresh_token || item.refreshToken ||
+            item.id_token || item.idToken || item.chatgpt_account_id || item.chatgptAccountId || item.account_id || item.accountId ||
+            String(item.provider || item.type || "").toLowerCase() === "codex"
+          ));
+        }
+
+        function getSub2apiAccounts(payload) { return arrayFromListOrMap(payload?.accounts); }
+        function getSub2apiProxies(payload) { return arrayFromListOrMap(payload?.proxies); }
+
+        function normalizeSub2apiPayload(data) {
+          if (!isPlainObject(data) || (!Array.isArray(data.accounts) && !isPlainObject(data.accounts))) return undefined;
+          return { ...data, accounts: getSub2apiAccounts(data), proxies: getSub2apiProxies(data) };
+        }
+
+        function looksLikeAccountCollection(value) {
+          const items = arrayFromListOrMap(value);
+          return items.length > 0 && items.some(isSub2apiAccountItem);
+        }
+
+        function extractSub2apiPayload(data) {
+          const direct = normalizeSub2apiPayload(data);
+          if (direct) return direct;
+          if (Array.isArray(data) && data.some(isSub2apiAccountItem)) return { accounts: data, proxies: [] };
+          if (!isPlainObject(data)) return undefined;
+          for (const key of ["accounts", "account", "items", "list", "files", "auth_files", "authFiles", "output", "result", "data"]) {
+            const value = data[key];
+            if (looksLikeAccountCollection(value)) return { accounts: arrayFromListOrMap(value), proxies: getSub2apiProxies(data) };
+            const nested = extractSub2apiPayload(value);
+            if (nested) return nested;
+          }
+          return undefined;
+        }
+
+        function extractAccountIdFromPayload(payload) {
+          const auth = getOpenAIAuthSection(payload);
+          return firstNonEmpty(
+            auth.chatgpt_account_id, auth.chatgptAccountId, auth.account_id, auth.accountId,
+            payload?.chatgpt_account_id, payload?.chatgptAccountId, payload?.account_id, payload?.accountId, payload?.openai_account_id,
+          );
+        }
+
+        function extractAccountIdFromAny(value) {
+          if (!isPlainObject(value)) return undefined;
+          const credentials = isPlainObject(value.credentials) ? value.credentials : {};
+          const extra = isPlainObject(value.extra) ? value.extra : {};
+          const metadata = isPlainObject(value.metadata) ? value.metadata : {};
+          const idToken = firstNonEmpty(value.id_token, value.idToken, credentials.id_token, credentials.idToken, metadata.id_token, metadata.idToken);
+          const accessToken = firstNonEmpty(value.access_token, value.accessToken, credentials.access_token, credentials.accessToken, metadata.access_token, metadata.accessToken);
+          return firstNonEmpty(
+            value.chatgpt_account_id, value.chatgptAccountId, value.account_id, value.accountId, value.openai_account_id,
+            credentials.chatgpt_account_id, credentials.chatgptAccountId, credentials.account_id, credentials.accountId, credentials.openai_account_id,
+            extra.chatgpt_account_id, extra.chatgptAccountId, extra.account_id, extra.accountId,
+            metadata.chatgpt_account_id, metadata.chatgptAccountId, metadata.account_id, metadata.accountId,
+            extractAccountIdFromPayload(parseJwtPayload(idToken)), extractAccountIdFromPayload(parseJwtPayload(accessToken)),
+          );
+        }
+
+        function normalizeCpaInput(data) {
+          if (Array.isArray(data)) return data;
+          if (Array.isArray(data?.accounts)) return data.accounts;
+          if (isPlainObject(data)) return [data];
+          return [];
+        }
+
+        function accountTypeFromName(name) {
+          const text = String(name || "").trim();
+          return text ? (text.split("-")[0].trim() || "unknown") : "unknown";
+        }
+
+        function formatIsoFromTimestamp(seconds) {
+          const n = Number(seconds || 0);
+          if (!Number.isFinite(n) || n <= 0) return undefined;
+          return new Date(n * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+        }
+
+        function formatIsoFromDateValue(value) {
+          const seconds = epochSecondsFromValue(value);
+          return seconds > 0 ? formatIsoFromTimestamp(seconds) : undefined;
+        }
+
+        function getCpaAccountPlanType(sourceData, accessPayload, idPayload) {
+          const accessAuth = getOpenAIAuthSection(accessPayload);
+          const idAuth = getOpenAIAuthSection(idPayload);
+          const rawType = firstNonEmpty(sourceData.type, sourceData.account_type, sourceData.accountType);
+          return firstNonEmpty(
+            sourceData.plan_type, sourceData.planType, sourceData.chatgpt_plan_type, sourceData.chatgptPlanType,
+            sourceData.account?.plan_type, sourceData.account?.planType,
+            sourceData.credentials?.plan_type, sourceData.credentials?.planType, sourceData.credentials?.chatgpt_plan_type, sourceData.credentials?.chatgptPlanType,
+            sourceData.extra?.plan_type, sourceData.extra?.planType, sourceData.extra?.chatgpt_plan_type, sourceData.extra?.chatgptPlanType,
+            accessAuth.chatgpt_plan_type, accessAuth.plan_type, idAuth.chatgpt_plan_type, idAuth.plan_type,
+            rawType && rawType.toLowerCase() !== "codex" ? rawType : undefined,
+            "unknown",
+          );
+        }
+
+        function buildSub2apiAccountFromCpaAuth(sourceData, index) {
+          const accessPayload = parseJwtPayload(sourceData.access_token || sourceData.accessToken || "");
+          const idPayload = parseJwtPayload(sourceData.id_token || sourceData.idToken || "");
+          const authInfo = getOpenAIAuthSection(accessPayload);
+          const idAuth = getOpenAIAuthSection(idPayload);
+          const organizations = Array.isArray(idAuth.organizations) ? idAuth.organizations : [];
+          const expiresAt = epochSecondsFromValue(sourceData.expired || sourceData.expires_at || sourceData.expiresAt) || unixSecondsFromJwtExp(accessPayload?.exp) || 0;
+          const accountId = firstNonEmpty(extractAccountIdFromAny(sourceData), extractAccountIdFromPayload(accessPayload), extractAccountIdFromPayload(idPayload));
+          const accountType = getCpaAccountPlanType(sourceData, accessPayload, idPayload);
+          return stripUnavailable({
+            name: `${accountType}-普号-${String(index + 1).padStart(4, "0")}`,
+            platform: "openai",
+            type: "oauth",
+            credentials: {
+              access_token: firstNonEmpty(sourceData.access_token, sourceData.accessToken) || "",
+              chatgpt_account_id: accountId,
+              chatgpt_user_id: authInfo.chatgpt_user_id,
+              expires_at: expiresAt || undefined,
+              expires_in: 864000,
+              organization_id: organizations.length ? organizations[0].id || "" : "",
+              refresh_token: firstNonEmpty(sourceData.refresh_token, sourceData.refreshToken) || "",
+            },
+            extra: { email: firstNonEmpty(sourceData.email, sourceData.account, sourceData.label) },
+            concurrency: 10,
+            priority: 1,
+            rate_multiplier: 1,
+            auto_pause_on_expired: true,
+          });
+        }
+
+        function convertCpaToSub2apiDocument(data, now = new Date()) {
+          const accounts = [];
+          const issues = [];
+          normalizeCpaInput(data).forEach((sourceData, index) => {
+            if (!isPlainObject(sourceData)) { issues.push({ sourceName: "pasted-json", path: `$[${index}]`, reason: `第 ${index + 1} 项不是对象` }); return; }
+            const account = buildSub2apiAccountFromCpaAuth(sourceData, accounts.length);
+            if (!account.credentials?.access_token || !account.credentials?.chatgpt_account_id) {
+              issues.push({ sourceName: "pasted-json", path: `$[${index}]`, reason: `第 ${index + 1} 项缺少 access_token 或 account_id` });
+              return;
+            }
+            accounts.push(account);
+          });
+          return { output: { exported_at: normalizeTimestamp(now), proxies: [], accounts }, issues };
+        }
+
+        function buildCpaAuthFileFromSub2apiAccount(account) {
+          const credentials = isPlainObject(account?.credentials) ? account.credentials : {};
+          const record = { ...credentials };
+          const accessToken = firstNonEmpty(record.access_token, record.accessToken, account?.access_token, account?.accessToken);
+          const refreshToken = firstNonEmpty(record.refresh_token, record.refreshToken, account?.refresh_token, account?.refreshToken);
+          const rawIdToken = firstNonEmpty(record.id_token, record.idToken, account?.id_token, account?.idToken);
+          const decodedIdToken = parseJwtPayload(rawIdToken) || {};
+          const decodedAccessToken = parseJwtPayload(accessToken) || {};
+          const accountId = firstNonEmpty(
+            record.account_id, record.chatgpt_account_id, record.accountId, record.chatgptAccountId,
+            extractAccountIdFromAny(account), account?.chatgpt_account_id, account?.chatgptAccountId, account?.account_id, account?.accountId,
+            account?.extra?.chatgpt_account_id, account?.extra?.chatgptAccountId, account?.extra?.account_id, account?.extra?.accountId,
+            extractAccountIdFromPayload(decodedIdToken), extractAccountIdFromPayload(decodedAccessToken),
+          );
+          const email = firstNonEmpty(record.email, account?.extra?.email, account?.email, account?.account, account?.label, decodedIdToken.email, decodedAccessToken.email, account?.name);
+          const expiresAt = Number(record.expires_at || record.expiresAt || account?.expires_at || account?.expiresAt || 0);
+          const planType = firstNonEmpty(record.plan_type, decodedIdToken.plan_type, getOpenAIAuthSection(decodedIdToken).chatgpt_plan_type, getOpenAIAuthSection(decodedAccessToken).chatgpt_plan_type) || "free";
+          const idToken = firstNonEmpty(rawIdToken, buildSyntheticCodexIdToken(email, accountId, planType, undefined, expiresAt ? expiresAt * 1000 : undefined));
+          if (accessToken) record.access_token = accessToken;
+          if (refreshToken) record.refresh_token = refreshToken;
+          if (idToken) record.id_token = idToken;
+          if (accountId) record.account_id = accountId;
+          if (email) record.email = email;
+          if (!record.expired && expiresAt) record.expired = formatIsoFromTimestamp(expiresAt);
+          if (!record.last_refresh && !record.lastRefresh) record.last_refresh = firstNonEmpty(account?.last_refresh, account?.lastRefresh) || normalizeTimestamp(new Date());
+          record.disabled = Boolean(record.disabled || account?.disabled);
+          record.type = "codex";
+          if (account?.priority !== undefined && record.priority === undefined) record.priority = account.priority;
+          if (account?.note !== undefined && record.note === undefined) record.note = account.note;
+          return record;
+        }
+
+        function convertSub2apiToCpaDocument(data) {
+          const payload = extractSub2apiPayload(data);
+          if (!payload) throw new Error("这不是 sub2api 数据：缺少 accounts/proxies");
+          return { output: getSub2apiAccounts(payload).map(buildCpaAuthFileFromSub2apiAccount), issues: [] };
+        }
+
+        function detectInputSourceFormat(text) {
+          if (typeof text !== "string" || text.trim() === "") return undefined;
+          let parsed;
+          try { parsed = parseJsonLenient(text); }
+          catch (error) { return undefined; }
+          if (normalizeSub2apiPayload(parsed)) return "sub2api";
+          if (Array.isArray(parsed) && parsed.some((item) => isPlainObject(item) && isPlainObject(item.credentials) && isSub2apiAccountItem(item))) return "sub2api";
+          try {
+            const sessions = parseInputDocuments(text);
+            if (sessions.some((item) => isPlainObject(item.value) && firstNonEmpty(
+              item.value.accessToken, item.value.tokens?.accessToken, item.value.token?.accessToken, item.value.credentials?.accessToken,
+            ))) return "session";
+          } catch (error) {}
+          const cpaItems = normalizeCpaInput(parsed);
+          if (cpaItems.length && cpaItems.some((item) => isPlainObject(item) && firstNonEmpty(
+            item.access_token, item.id_token, item.refresh_token,
+          ) && firstNonEmpty(
+            item.account_id, item.accountId, item.chatgpt_account_id, item.chatgptAccountId,
+            item.email, item.account, item.label,
+          ))) return "cpa";
+          try { if (parseInputDocuments(text).length) return "session"; }
+          catch (error) {}
+          return undefined;
+        }
+
+        function getSourceFormatLabel(format) {
+          if (format === "sub2api") return modeLabel("sub2api");
+          if (format === "cpa") return modeLabel("cpa");
+          return modeLabel("session");
+        }
+
+        function getDetectedSourceTypeLabel(format) {
+          if (format === "sub2api") return detectedLabel("sub2api");
+          if (format === "cpa") return detectedLabel("cpa");
+          return detectedLabel("session");
+        }
+
+        function getSourceFormatSwitchHint(format) {
+          if (format === "session") return I18N[currentLanguage].switchHints.session;
+          if (format === "sub2api") return I18N[currentLanguage].switchHints.sub2api;
+          if (format === "cpa") return I18N[currentLanguage].switchHints.cpa;
+          return "";
+        }
+
+        function validateSelectedSourceFormat(text) {
+          const detected = detectInputSourceFormat(text);
+          if (!detected || detected === state.sourceFormat) return;
+          throw new Error(I18N[currentLanguage].mismatch(getSourceFormatLabel(state.sourceFormat), getDetectedSourceTypeLabel(detected), getSourceFormatSwitchHint(detected)));
+        }
+
+        function applySourceFormat(format, options = {}) {
+          const next = format || "session";
+          state.sourceFormat = next;
+          if (elements.sourceFormat && elements.sourceFormat.value !== next) elements.sourceFormat.value = next;
+          if (elements.inputSubtitle) elements.inputSubtitle.textContent = "粘贴或拖入 JSON 文件";
+          if (elements.formatBar) elements.formatBar.classList.toggle("is-hidden", next !== "session");
+          if (!options.silent && elements.inputStatus) {
+            const label = getSourceFormatLabel(next);
+            setStatus(elements.inputStatus, I18N[currentLanguage].autoDetected(label), "ok");
+          }
+        }
+
+        function maybeAutoDetectSourceFormat(text) {
+          if (elements.sourceFormatTouched) return;
+          const detected = detectInputSourceFormat(text);
+          if (detected && detected !== state.sourceFormat) applySourceFormat(detected);
+        }
+
+        function convertBridgeFromText(text) {
+          const input = parseJsonLenient(text);
+          elements.authTokensContainer.style.display = "none";
+          elements.authTokensError.style.display = "none";
+          const result = state.sourceFormat === "cpa" ? convertCpaToSub2apiDocument(input) : convertSub2apiToCpaDocument(input);
+          const sourceAccounts = state.sourceFormat === "sub2api" ? getSub2apiAccounts(extractSub2apiPayload(input) || {}) : [];
+          state.converted = result.output.accounts
+            ? result.output.accounts.map((account, index) => ({ name: account.name, email: account.extra?.email || account.credentials?.email, expiresAt: formatIsoFromTimestamp(account.credentials?.expires_at), bridgeOutput: account, sourceName: `account-${index + 1}` }))
+            : result.output.map((item, index) => {
+              const sourceAccount = sourceAccounts[index] || {};
+              return {
+                name: firstNonEmpty(item.email, item.account_id, `account-${index + 1}`),
+                email: item.email,
+                expiresAt: formatIsoFromDateValue(item.expired),
+                displayExpiresAtRaw: getFirstPresent(
+                  item.expired, sourceAccount.credentials?.expires_at, sourceAccount.credentials?.expiresAt,
+                  sourceAccount.expires_at, sourceAccount.expiresAt, sourceAccount.expired,
+                ),
+                bridgeOutput: item,
+                sourceName: `account-${index + 1}`,
+              };
+            });
+          state.skipped = result.issues || [];
+          state.sessions = [];
+          state.outputText = JSON.stringify(result.output, null, 2);
+          elements.output.value = state.outputText;
+          elements.copyOutput.disabled = !state.outputText;
+          elements.downloadOutput.disabled = !state.outputText;
+          elements.statCount.textContent = String(state.converted.length);
+          elements.statErrors.textContent = String(state.skipped.length);
+          elements.outputSubtitle.textContent = state.sourceFormat === "cpa" ? "Sub2api 格式" : "CPA 格式";
+          updateNotice(state.sourceFormat === "cpa" ? "sub2api" : "cpa");
+          renderAccounts();
+          renderIssues();
+          setStatus(elements.outputStatus, state.outputText ? t("generated")(state.converted.length) : t("noOutput"), state.outputText ? "ok" : "");
+        }
+
         function buildOutputDocument(converted = state.converted, now = new Date()) {
+          if (state.sourceFormat !== "session") return converted.length === 1 ? converted[0].bridgeOutput : converted.map((i) => i.bridgeOutput);
           if (state.format === "sub2api") return buildSub2apiDocument(converted, now);
           if (state.format === "cpa") return converted.length === 1 ? converted[0].cpa : converted.map((i) => i.cpa);
           if (state.format === "cockpit") return converted.length === 1 ? converted[0].cockpit : converted.map((i) => i.cockpit);
@@ -1572,6 +2072,7 @@
         }
 
         function convertFromText(text) {
+          if (state.sourceFormat !== "session") { convertBridgeFromText(text); return; }
           const sources = parseInputDocuments(text);
           const converted = [];
           const skipped = [];
@@ -1587,10 +2088,10 @@
           // 解析 token
           const tokens = getParsedTokens();
           if (tokens !== null && sources.length > 0 && tokens.length !== sources.length) {
-            elements.authTokensError.textContent = `Token 数量 (${tokens.length}) 与账号数量 (${sources.length}) 不匹配`;
+            elements.authTokensError.textContent = t("tokenMismatch")(tokens.length, sources.length);
             elements.authTokensError.style.display = "block";
             state.converted = [];
-            state.skipped = [{ sourceName: "pasted-json", path: "$", reason: `Token 数量 ${tokens.length} 与账号 ${sources.length} 不匹配` }];
+            state.skipped = [{ sourceName: "pasted-json", path: "$", reason: t("tokenMismatch")(tokens.length, sources.length) }];
             state.sessions = sources;
             updateOutput();
             return;
@@ -1622,18 +2123,18 @@
         }
 
         const NOTICE_TEXTS = {
-          sub2api: "account 缺少真实 refresh_token 时，expires_at 使用 access_token 的 JWT 过期时间，auto_pause_on_expired 为 true，到期自动暂停。",
-          cpa: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
-          cockpit: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
-          "9router": "缺少真实 refresh_token 时 access_token 过期后不可用，建议尽快补充。",
-          codex: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
-          axonhub: "缺少真实 refresh_token 时写入占位符 <code>__missing_refresh_token__</code>，access token 过期后不能自动刷新。",
-          codexmanager: "缺少真实 refresh_token 时 access_token 过期后不能自动刷新。",
+          sub2api: () => noticeFor("sub2api"),
+          cpa: () => noticeFor("cpa"),
+          cockpit: () => noticeFor("cockpit"),
+          "9router": () => noticeFor("9router"),
+          codex: () => noticeFor("codex"),
+          axonhub: () => noticeFor("axonhub"),
+          codexmanager: () => noticeFor("codexmanager"),
         };
 
         function updateNotice(format) {
           const notice = elements.cpaNotice;
-          const text = NOTICE_TEXTS[format] || "";
+          const text = NOTICE_TEXTS[format] ? NOTICE_TEXTS[format]() : "";
           if (text) {
             notice.innerHTML = text;
             notice.classList.add("is-visible");
@@ -1652,29 +2153,72 @@
           elements.downloadOutput.disabled = !outputText;
           elements.statCount.textContent = String(state.converted.length);
           elements.statErrors.textContent = String(state.skipped.length);
-          elements.outputSubtitle.textContent = OUTPUT_LABELS[state.format];
+          elements.outputSubtitle.textContent = state.sourceFormat === "session" ? OUTPUT_LABELS[state.format] : (state.sourceFormat === "cpa" ? "Sub2api 格式" : "CPA 格式");
           updateNotice(state.format);
           renderAccounts();
           renderIssues();
           if (outputText) {
-            setStatus(elements.outputStatus, `已生成 ${state.converted.length} 个账号`, "ok");
+            setStatus(elements.outputStatus, t("generated")(state.converted.length), "ok");
           } else {
-            setStatus(elements.outputStatus, state.skipped.length ? "没有可转换账号" : "暂无输出", state.skipped.length ? "error" : "");
+            setStatus(elements.outputStatus, state.skipped.length ? t("noConvertible") : t("noOutput"), state.skipped.length ? "error" : "");
           }
+        }
+
+        function getFirstPresent(...values) {
+          for (const value of values) {
+            if (value !== undefined && value !== null && value !== "") return value;
+          }
+          return undefined;
+        }
+
+        function getDisplayDateValue(value) {
+          const normalized = normalizeTimestamp(value);
+          if (normalized) return normalized;
+          const seconds = epochSecondsFromValue(value);
+          return seconds > 0 ? formatIsoFromTimestamp(seconds) : value;
+        }
+
+        function getDisplayName(item) {
+          if (!item) return "";
+          if (item.bridgeOutput) {
+            const out = item.bridgeOutput;
+            return firstNonEmpty(
+              out.extra?.email, out.credentials?.email, out.email, out.account, out.label,
+              out.name, out.account_id, out.credentials?.chatgpt_account_id,
+              item.email, item.name,
+            );
+          }
+          return firstNonEmpty(item.email, item.name);
+        }
+
+        function getDisplayExpiresAt(item) {
+          if (!item) return "";
+          if (item.bridgeOutput) {
+            const out = item.bridgeOutput;
+            return getDisplayDateValue(getFirstPresent(
+              item.displayExpiresAtRaw, out.expired, out.expires_at, out.expiresAt,
+              out.credentials?.expires_at, out.credentials?.expiresAt,
+            ));
+          }
+          return getDisplayDateValue(getFirstPresent(item.displayExpiresAtRaw, item.expiresAt, item.expired, item.expires_at, item.credentials?.expires_at));
         }
 
         function renderAccounts() {
           if (!state.converted.length) {
-            elements.accountBody.innerHTML = '<tr class="empty-row"><td colspan="3">粘贴 JSON 或选择文件开始转换</td></tr>';
+            elements.accountBody.innerHTML = `<tr class="empty-row"><td colspan="3">${escapeHtml(t("emptyAccounts"))}</td></tr>`;
             return;
           }
-          elements.accountBody.innerHTML = state.converted.map((item) => `
+          elements.accountBody.innerHTML = state.converted.map((item) => {
+            const displayName = getDisplayName(item);
+            const displayExpiresAt = getDisplayExpiresAt(item);
+            return `
             <tr>
-              <td><div class="cell-clip" title="${escapeHtml(item.name)}">${escapeHtml(item.name || "-")}</div></td>
+              <td><div class="cell-clip" title="${escapeHtml(displayName)}">${escapeHtml(displayName || "-")}</div></td>
               <td><div class="cell-clip" title="${escapeHtml(item.email)}">${escapeHtml(item.email || "-")}</div></td>
-              <td><div class="cell-clip" title="${escapeHtml(item.expiresAt)}">${escapeHtml(formatDisplayDate(item.expiresAt) || "-")}</div></td>
+              <td><div class="cell-clip" title="${escapeHtml(displayExpiresAt)}">${escapeHtml(formatDisplayDate(displayExpiresAt) || "-")}</div></td>
             </tr>
-          `).join("");
+          `;
+          }).join("");
         }
 
         function renderIssues() {
@@ -1687,22 +2231,26 @@
           const text = elements.input.value;
           if (!text.trim()) {
             state.converted = []; state.skipped = []; state.sessions = [];
+            if (!elements.sourceFormatTouched) applySourceFormat("session", { silent: true });
             elements.authTokensContainer.style.display = "none";
             updateOutput();
-            setStatus(elements.inputStatus, "等待输入", "");
+            setStatus(elements.inputStatus, t("waitingInput"), "");
             return;
           }
           try {
+            maybeAutoDetectSourceFormat(text);
+            validateSelectedSourceFormat(text);
             convertFromText(text);
             if (state.converted.length) {
-              setStatus(elements.inputStatus, `解析完成：${state.converted.length} 个账号，跳过 ${state.skipped.length} 项`, "ok");
+              setStatus(elements.inputStatus, t("parsed")(state.converted.length, state.skipped.length), "ok");
             } else {
-              setStatus(elements.inputStatus, "没有可转换账号", "error");
+              setStatus(elements.inputStatus, t("noConvertible"), "error");
             }
           } catch (error) {
-            state.converted = []; state.skipped = [{ sourceName: "pasted-json", path: "$", reason: error instanceof Error ? error.message : "JSON 解析失败" }];
+            const fallbackMessage = currentLanguage === "zh" ? "JSON 解析失败" : currentLanguage === "ru" ? "Ошибка разбора JSON" : "JSON parse failed";
+            state.converted = []; state.skipped = [{ sourceName: "pasted-json", path: "$", reason: error instanceof Error ? error.message : fallbackMessage }];
             state.outputText = ""; updateOutput();
-            setStatus(elements.inputStatus, error instanceof Error ? error.message : "JSON 解析失败", "error");
+            setStatus(elements.inputStatus, error instanceof Error ? error.message : fallbackMessage, "error");
           }
         }
 
@@ -1750,22 +2298,22 @@
           const zipName = buildZipFileName(items, ts);
           const zipBlob = createStoredZipBlob(items.map((i) => ({ name: i.fileName, content: i.jsonText })), now);
           triggerBlobDownload(zipName, zipBlob);
-          setStatus(elements.outputStatus, `已开始下载 ZIP，包含 ${items.length} 个 JSON 文件`, "ok");
+          setStatus(elements.outputStatus, currentLanguage === "zh" ? `已开始下载 ZIP，包含 ${items.length} 个 JSON 文件` : currentLanguage === "ru" ? `Началась загрузка ZIP, файлов JSON: ${items.length}` : `Started ZIP download with ${items.length} JSON file(s)`, "ok");
         }
 
         async function copyOutput() {
           if (!state.outputText) return;
-          try { await navigator.clipboard.writeText(state.outputText); setStatus(elements.outputStatus, "已复制到剪贴板", "ok"); }
-          catch { elements.output.select(); document.execCommand("copy"); setStatus(elements.outputStatus, "已复制到剪贴板", "ok"); }
+          try { await navigator.clipboard.writeText(state.outputText); setStatus(elements.outputStatus, t("copied"), "ok"); }
+          catch { elements.output.select(); document.execCommand("copy"); setStatus(elements.outputStatus, t("copied"), "ok"); }
         }
 
         async function readFiles(files) {
           if (state.isProcessing) return;
           state.isProcessing = true;
-          elements.inputStatus.innerHTML = '<span class="spinner"></span>正在读取文件…';
+          elements.inputStatus.innerHTML = '<span class="spinner"></span>' + escapeHtml(t("readFiles"));
           try {
             const jsonFiles = Array.from(files).filter((f) => f.name.toLowerCase().endsWith(".json"));
-            if (!jsonFiles.length) { setStatus(elements.inputStatus, "没有选择 JSON 文件", "error"); state.isProcessing = false; return; }
+            if (!jsonFiles.length) { setStatus(elements.inputStatus, t("noJsonFiles"), "error"); state.isProcessing = false; return; }
             const documents = []; const skipped = [];
             for (const [fileIndex, file] of jsonFiles.entries()) {
               try {
@@ -1793,9 +2341,9 @@
             // Validate tokens
             const tokens = getParsedTokens();
             if (tokens !== null && documents.length > 0 && tokens.length !== documents.length) {
-              elements.authTokensError.textContent = `Token 数量 (${tokens.length}) 与账号数量 (${documents.length}) 不匹配`;
+              elements.authTokensError.textContent = t("tokenMismatch")(tokens.length, documents.length);
               elements.authTokensError.style.display = "block";
-              state.sessions = documents; state.converted = []; state.skipped = [{ sourceName: "file-input", path: "$", reason: `Token 数量 ${tokens.length} 与账号 ${documents.length} 不匹配` }];
+              state.sessions = documents; state.converted = []; state.skipped = [{ sourceName: "file-input", path: "$", reason: t("tokenMismatch")(tokens.length, documents.length) }];
               state.sessions = documents;
               elements.input.value = documents.length === 1 ? JSON.stringify(documents[0].value, null, 2) : JSON.stringify(documents.map((i) => i.value), null, 2);
               updateOutput();
@@ -1811,7 +2359,7 @@
             state.sessions = documents; state.converted = converted; state.skipped = convertSkipped;
             elements.input.value = documents.length === 1 ? JSON.stringify(documents[0].value, null, 2) : JSON.stringify(documents.map((i) => i.value), null, 2);
             updateOutput();
-            setStatus(elements.inputStatus, `读取 ${jsonFiles.length} 个文件，生成 ${converted.length} 个账号，跳过 ${convertSkipped.length} 项`, converted.length ? "ok" : "error");
+            setStatus(elements.inputStatus, t("fileReadSummary")(jsonFiles.length, converted.length, convertSkipped.length), converted.length ? "ok" : "error");
           } finally { state.isProcessing = false; }
         }
 
@@ -1824,12 +2372,19 @@
 
         elements.formatButtons.forEach((btn) => {
           btn.addEventListener("click", () => {
+            if (state.sourceFormat !== "session") return;
             state.format = btn.dataset.format;
             elements.formatButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
             updateOutput();
           });
         });
 
+        if (elements.languageSelect) elements.languageSelect.addEventListener("change", () => applyLanguage(elements.languageSelect.value));
+        if (elements.sourceFormat) elements.sourceFormat.addEventListener("change", () => {
+          elements.sourceFormatTouched = true;
+          applySourceFormat(elements.sourceFormat.value || "session", { silent: true });
+          scheduleConvert();
+        });
         elements.input.addEventListener("input", scheduleConvert);
         if (elements.authTokensInput) elements.authTokensInput.addEventListener("input", scheduleConvert);
         elements.output.addEventListener("click", copyOutput);
@@ -1939,7 +2494,7 @@
           });
         }
 
-        updateOutput();
+        applyLanguage("en");
       })();
     </script>
   </body>

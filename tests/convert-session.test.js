@@ -7,6 +7,11 @@ const vm = require("node:vm");
 
 function createFakeElement(selector, options = {}) {
   const classes = new Set();
+  const style = {
+    setProperty(name, value) {
+      this[name] = value;
+    },
+  };
 
   return {
     selector,
@@ -16,7 +21,7 @@ function createFakeElement(selector, options = {}) {
     files: [],
     innerHTML: "",
     listeners: {},
-    style: {},
+    style,
     textContent: "",
     value: "",
     classList: {
@@ -32,6 +37,9 @@ function createFakeElement(selector, options = {}) {
         } else {
           classes.delete(name);
         }
+      },
+      contains(name) {
+        return classes.has(name);
       },
     },
     addEventListener(type, handler) {
@@ -65,6 +73,7 @@ function loadPageScript() {
 
   const document = {
     body: createFakeElement("body"),
+    documentElement: createFakeElement("html"),
     createElement(selector) {
       const element = createFakeElement(selector);
       if (selector === "a") {
@@ -80,6 +89,7 @@ function loadPageScript() {
     execCommand() {
       return true;
     },
+    addEventListener() {},
     querySelector(selector) {
       if (!elements.has(selector)) {
         elements.set(selector, createFakeElement(selector));
@@ -571,6 +581,195 @@ function testCustomAuthTokensAcceptCommaChineseCommaAndNewlineSeparators() {
   assert.equal(document.accounts[2].credentials.headers.authorization, "Bearer custom-token-3");
 }
 
+function testSub2apiSourceConvertsToCpaAuthFiles() {
+  const { elements } = loadPageScript();
+  const sourceSelect = elements.get("#source-format");
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+  const outputSubtitle = elements.get("#output-subtitle");
+  const formatBar = elements.get("#format-bar");
+
+  sourceSelect.value = "sub2api";
+  dispatch(sourceSelect, "change");
+  input.value = JSON.stringify({
+    exported_at: "2026-01-01T00:00:00Z",
+    proxies: [],
+    accounts: [
+      {
+        name: "plus-普号-0001",
+        credentials: {
+          access_token: "sub-access-token",
+          refresh_token: "sub-refresh-token",
+          chatgpt_account_id: "chatgpt-account-sub",
+          expires_at: "2026-07-10T21:58:01+08:00",
+        },
+        extra: { email: "sub@example.com" },
+        priority: 3,
+      },
+    ],
+  });
+  dispatch(input, "input");
+
+  const authFiles = JSON.parse(output.value);
+
+  assert.equal(outputSubtitle.textContent, "CPA 格式");
+  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(authFiles.length, 1);
+  assert.equal(authFiles[0].type, "codex");
+  assert.equal(authFiles[0].access_token, "sub-access-token");
+  assert.equal(authFiles[0].refresh_token, "sub-refresh-token");
+  assert.equal(authFiles[0].account_id, "chatgpt-account-sub");
+  assert.equal(authFiles[0].email, "sub@example.com");
+  assert.equal(authFiles[0].priority, 3);
+  assert.equal(authFiles[0].expired, undefined);
+  assert.match(elements.get("#account-body").innerHTML, /2026-07-10T13:58:01\.000Z/);
+}
+
+function testCpaSourceConvertsToSub2apiDocument() {
+  const { elements } = loadPageScript();
+  const sourceSelect = elements.get("#source-format");
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+  const outputSubtitle = elements.get("#output-subtitle");
+  const formatBar = elements.get("#format-bar");
+
+  sourceSelect.value = "cpa";
+  dispatch(sourceSelect, "change");
+  input.value = JSON.stringify([
+    {
+      type: "codex",
+      plan_type: "plus",
+      access_token: jwtWithPayload({
+        exp: 1780473960,
+        "https://api.openai.com/auth": {
+          chatgpt_account_id: "chatgpt-account-cpa",
+          chatgpt_user_id: "user-cpa",
+        },
+      }),
+      refresh_token: "cpa-refresh-token",
+      account_id: "chatgpt-account-cpa",
+      email: "cpa@example.com",
+      expired: "2026-07-10T21:58:01+08:00",
+    },
+  ]);
+  dispatch(input, "input");
+
+  const document = JSON.parse(output.value);
+  const account = document.accounts[0];
+
+  assert.equal(outputSubtitle.textContent, "Sub2api 格式");
+  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(document.proxies.length, 0);
+  assert.equal(document.accounts.length, 1);
+  assert.equal(account.name, "plus-普号-0001");
+  assert.equal(account.credentials.chatgpt_account_id, "chatgpt-account-cpa");
+  assert.equal(account.credentials.chatgpt_user_id, "user-cpa");
+  assert.equal(account.credentials.refresh_token, "cpa-refresh-token");
+  assert.equal(account.credentials.expires_at, 1783691881);
+  assert.equal(account.extra.email, "cpa@example.com");
+}
+
+function testCpaSourceFallsBackToJwtPlanWhenTypeIsCodex() {
+  const { elements } = loadPageScript();
+  const sourceSelect = elements.get("#source-format");
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+
+  sourceSelect.value = "cpa";
+  dispatch(sourceSelect, "change");
+  input.value = JSON.stringify({
+    type: "codex",
+    access_token: jwtWithPayload({
+      exp: 1780473960,
+      "https://api.openai.com/auth": {
+        chatgpt_account_id: "chatgpt-account-team",
+        chatgpt_plan_type: "team",
+      },
+    }),
+    account_id: "chatgpt-account-team",
+  });
+  dispatch(input, "input");
+
+  const document = JSON.parse(output.value);
+
+  assert.equal(document.accounts[0].name, "team-普号-0001");
+}
+
+function testSessionSourceDisplayKeepsOffsetDateReadable() {
+  const { elements } = loadPageScript();
+  const input = elements.get("#session-input");
+  const accountBody = elements.get("#account-body");
+
+  input.value = JSON.stringify({
+    email: "offset-session@example.com",
+    accessToken: "offset-access-token",
+    expired: "2026-07-10T21:58:01+08:00",
+  });
+  dispatch(input, "input");
+
+  assert.match(accountBody.innerHTML, /2026-07-10T13:58:01\.000Z/);
+  assert.match(accountBody.innerHTML, /2026-07-10 21:58/);
+}
+
+function testAutoDetectsSub2apiAndCpaInputFormats() {
+  const { elements } = loadPageScript();
+  const sourceSelect = elements.get("#source-format");
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+  const formatBar = elements.get("#format-bar");
+
+  input.value = JSON.stringify({
+    exported_at: "2026-01-01T00:00:00Z",
+    proxies: [],
+    accounts: [{ credentials: { access_token: "sub-token", chatgpt_account_id: "sub-account" } }],
+  });
+  dispatch(input, "input");
+  assert.equal(sourceSelect.value, "sub2api");
+  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(Array.isArray(JSON.parse(output.value)), true);
+
+  input.value = "";
+  dispatch(input, "input");
+  assert.equal(sourceSelect.value, "session");
+  assert.equal(formatBar.classList.contains("is-hidden"), false);
+
+  input.value = JSON.stringify({
+    type: "codex",
+    plan_type: "plus",
+    access_token: "cpa-token",
+    account_id: "cpa-account",
+    email: "cpa-auto@example.com",
+  });
+  dispatch(input, "input");
+  assert.equal(sourceSelect.value, "cpa");
+  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(JSON.parse(output.value).accounts[0].credentials.access_token, "cpa-token");
+}
+
+function testManualSessionModeRejectsCpaInput() {
+  const { elements } = loadPageScript();
+  const sourceSelect = elements.get("#source-format");
+  const input = elements.get("#session-input");
+  const output = elements.get("#output");
+  const inputStatus = elements.get("#input-status");
+
+  sourceSelect.value = "session";
+  dispatch(sourceSelect, "change");
+  input.value = JSON.stringify({
+    type: "codex",
+    plan_type: "plus",
+    access_token: "cpa-token",
+    account_id: "cpa-account",
+    email: "manual-cpa@example.com",
+  });
+  dispatch(input, "input");
+
+  assert.equal(output.value, "");
+  assert.match(inputStatus.textContent, /Input type mismatch/);
+  assert.match(inputStatus.textContent, /current mode is Session JSON/);
+  assert.match(inputStatus.textContent, /detected CPA JSON/);
+}
+
 async function testOutputTextareaClickCopiesGeneratedJson() {
   const { clipboardWrites, elements } = loadPageScript();
   const input = elements.get("#session-input");
@@ -587,7 +786,7 @@ async function testOutputTextareaClickCopiesGeneratedJson() {
 
   assert.equal(clipboardWrites.length, 1);
   assert.equal(clipboardWrites[0], output.value);
-  assert.equal(outputStatus.textContent, "已复制到剪贴板");
+  assert.equal(outputStatus.textContent, "Copied to clipboard");
 }
 
 function testSingleAccountDownloadUsesFormatEmailTimestampFileName() {
@@ -672,6 +871,12 @@ async function main() {
   testPrettySessionWithRawNewlineInsideSessionTokenParses();
   testPastedMultipleTopLevelSessionsParsesOneLineAndPrettyJson();
   testCustomAuthTokensAcceptCommaChineseCommaAndNewlineSeparators();
+  testSub2apiSourceConvertsToCpaAuthFiles();
+  testCpaSourceConvertsToSub2apiDocument();
+  testCpaSourceFallsBackToJwtPlanWhenTypeIsCodex();
+  testSessionSourceDisplayKeepsOffsetDateReadable();
+  testAutoDetectsSub2apiAndCpaInputFormats();
+  testManualSessionModeRejectsCpaInput();
   await testOutputTextareaClickCopiesGeneratedJson();
   testSingleAccountDownloadUsesFormatEmailTimestampFileName();
   await testBatchUploadDownloadsOneZipWithOneJsonPerAccount();

@@ -6,75 +6,117 @@
 </p>
 
 <p align="center">
-  <strong>ChatGPT Web Session → CPA · Sub2api · Cockpit · 9router · Codex · Axonhub · Codex-Manager</strong>
+  <strong>ChatGPT Web Session ↔ CPA ↔ Sub2api · Cockpit · 9router · Codex · Axonhub · Codex-Manager</strong>
   <br/>
-  纯前端格式转换工具，不上传 Token，不写入存储。
+  A private, browser-only token format converter. No backend, no token upload, no storage writes.
 </p>
 
 <p align="center">
-  <a href="https://converter.khixang.cc.cd/"><b>🚀 立即使用</b></a>
+  <a href="https://converter.khixang.cc.cd/"><b>🚀 Open Converter</b></a>
   ·
-  <a href="#支持输入">支持格式</a>
+  <a href="#supported-inputs">Supported Inputs</a>
   ·
-  <a href="#输出格式">输出对照</a>
+  <a href="#output-formats">Output Formats</a>
   ·
-  <a href="#本地使用">本地部署</a>
+  <a href="#local-usage">Local Usage</a>
 </p>
 
 ---
 
-## 功能
+## Features
 
-- **7 种输出格式** — CPA / Sub2api / Cockpit / 9router / Codex / Axonhub / Codex-Manager 一键切换
-- **智能探测** — 递归解析 JSON，自动发现 session 对象，兼容 5 种输入源
-- **JWT 增强** — 从 accessToken 的 JWT payload 中提取邮箱、账号 ID、计划类型、过期时间
-- **合成 ID Token** — 缺失真实 id_token 时自动构造 Codex 可解析的占位 JWT
-- **高对比度** — 强调色自动计算文字对比度，浅色底用深字，深色底用白字
-- **主题切换** — 亮色 / 暗色 / 跟随系统，设置持久化
-- **批量处理** — 多文件拖入，自动分组导出 ZIP
-- **无后端** — 所有逻辑在浏览器本地完成，不上传任何数据
+- **Seven session output formats** — switch between CPA, Sub2api, Cockpit, 9router, Codex, Axonhub, and Codex-Manager.
+- **Bridge conversion** — convert existing Sub2api JSON to CPA auth files, or CPA auth JSON back to Sub2api.
+- **Automatic input detection** — recursively parses JSON and detects ChatGPT Web sessions, Sub2api documents, and CPA auth payloads.
+- **Multi-source import** — accepts pasted JSON, dragged files, or file picker uploads for ChatGPT Web Session, 9router, Codex `auth.json`, Axonhub, and Codex-Manager data.
+- **JWT enrichment** — extracts email, account ID, user ID, plan type, and expiry from `accessToken` / `id_token` payloads when available.
+- **Synthetic ID token fallback** — builds a Codex-parseable placeholder JWT when the source has no real `id_token`.
+- **Custom authorization header** — optionally provide per-account authorization tokens, separated by comma, Chinese comma, or newline.
+- **Batch export** — converts multiple files and downloads a ZIP with one JSON file per account.
+- **Multilingual UI** — English by default, with Chinese and Russian available in the language picker.
+- **Polished local UI** — light / dark / system theme, accent color presets, auto-contrast text, drag-and-drop, copy, and download actions.
+- **No server dependency** — everything runs inside the browser; tokens never leave the page.
 
-## 在线使用
+## Online Usage
 
-```
+```text
 https://converter.khixang.cc.cd/
 ```
 
-[**》》 点我直接使用 《《**](https://converter.khixang.cc.cd/)
+[**Open the converter**](https://converter.khixang.cc.cd/)
 
-## 支持输入
+## Supported Inputs
 
-| 来源 | 关键字段 |
+| Source | Key fields |
 |---|---|
 | ChatGPT Web Session | `user.email`, `accessToken`, `sessionToken`, `expires`, `account.id`, `account.planType` |
 | 9router Codex OAuth | `accessToken`, `refreshToken`, `expiresAt`, `providerSpecificData` |
-| Codex auth.json | `auth_mode`, `tokens.access_token/refresh_token/id_token/account_id` |
-| Axonhub auth.json | `tokens.access_token/refresh_token/id_token` |
-| Codex-Manager | `tokens.access_token/refresh_token/id_token`, `meta.label` |
+| Codex `auth.json` | `auth_mode`, `tokens.access_token`, `tokens.refresh_token`, `tokens.id_token`, `tokens.account_id` |
+| Axonhub `auth.json` | `tokens.access_token`, `tokens.refresh_token`, `tokens.id_token` |
+| Codex-Manager | `tokens.access_token`, `tokens.refresh_token`, `tokens.id_token`, `meta.label` |
+| Sub2api JSON | `accounts[].credentials.access_token`, `accounts[].credentials.refresh_token`, `accounts[].extra.email` |
+| CPA auth JSON | `type`, `access_token`, `refresh_token`, `id_token`, `account_id`, `email`, `expired` |
 
-页面自动从 accessToken 的 JWT payload 中补充邮箱、账号 ID、用户 ID、计划类型和过期时间。
+The page uses JWT payload data to fill missing email, account ID, user ID, plan type, and expiry fields whenever the token contains them.
 
-## 输出格式
+## Output Formats
 
-| 格式 | 用途 | 刷新令牌缺省处理 |
+| Format | Use case | Missing refresh token behavior |
 |---|---|---|
-| **CPA** | Codex CPA auth JSON | 保留空字符串 |
-| **Sub2api** | CPA2sub2API 兼容格式 | expires_at 取自 JWT，auto_pause_on_expired 自动暂停 |
-| **Cockpit** | Cockpit Tools Codex 导入 | 保留空字符串 |
-| **9router** | 9router Codex OAuth JSON | 保留原始字段 |
-| **Codex** | 原生 Codex auth.json | 保留空字符串 |
-| **Axonhub** | Axonhub Codex auth.json | 写入 `__missing_refresh_token__` 占位符 |
-| **Codex-Manager** | 批量导入 JSON | 保留空字符串，避免误判为可刷新 |
+| **CPA** | Codex CPA auth JSON | Keeps an empty string |
+| **Sub2api** | CPA2sub2API-compatible account document | Uses access-token JWT expiry for `expires_at`; enables `auto_pause_on_expired` |
+| **Cockpit** | Cockpit Tools Codex import | Keeps an empty string |
+| **9router** | 9router Codex OAuth JSON | Preserves the original field layout |
+| **Codex** | Native Codex `auth.json` | Keeps an empty string |
+| **Axonhub** | Axonhub Codex `auth.json` | Writes `__missing_refresh_token__` placeholder |
+| **Codex-Manager** | Batch import JSON | Keeps an empty string to avoid pretending the account is refreshable |
 
-> ChatGPT Web session 通常不包含 OAuth 文件里常见的 `refresh_token`，转换后 access token 过期不能自动刷新。
+> ChatGPT Web sessions usually do not include the OAuth-style `refresh_token`. Converted access tokens cannot refresh automatically after expiry unless the source already includes a real refresh token.
 
-## 本地使用
+## Bridge Conversion
+
+Use the input type selector above the input box:
+
+| Mode | Result |
+|---|---|
+| **Session JSON** | Converts ChatGPT / Codex-style session JSON to the selected output format |
+| **Sub2api → CPA** | Converts Sub2api accounts into CPA auth JSON entries |
+| **CPA → Sub2api** | Converts CPA auth JSON entries into a Sub2api document |
+
+If the selector is left untouched, the converter auto-detects Sub2api and CPA inputs and switches to the matching bridge mode.
+
+## Local Usage
 
 ```bash
-# 直接浏览器打开
+# Open the static page directly
 open docs/index.html
-# 或用任何 HTTP 服务托管
+
+# Or serve it with any HTTP server
 python3 -m http.server 8899 -d docs/
+
+# Or run it with Docker Compose on port 8899
+docker compose up -d
 ```
 
-无需装依赖，一个 HTML 文件全搞定。
+Docker Compose uses `nginx:alpine` and mounts `./docs` as the web root:
+
+```text
+http://localhost:8899/
+```
+
+No build step or package install is required for normal use.
+
+## Development Checks
+
+```bash
+node tests/convert-session.test.js
+```
+
+The test suite loads the inline browser script in a Node VM and verifies conversion output, bridge conversion, batch ZIP export, copy behavior, and filename generation.
+
+## Privacy Notes
+
+- The converter is a static HTML page.
+- Tokens are processed only in your browser.
+- The page does not send tokens to any API.
+- The page does not write tokens to `localStorage`, `sessionStorage`, or cookies.
