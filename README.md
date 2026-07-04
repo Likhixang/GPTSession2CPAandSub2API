@@ -12,6 +12,14 @@
 </p>
 
 <p align="center">
+  <a href="README.md"><b>English</b></a>
+  ·
+  <a href="README.zh-CN.md">简体中文</a>
+  ·
+  <a href="README.ru.md">Русский</a>
+</p>
+
+<p align="center">
   <a href="https://converter.khixang.cc.cd/"><b>🚀 Open Converter</b></a>
   ·
   <a href="#supported-inputs">Supported Inputs</a>
@@ -33,7 +41,7 @@
 - **Synthetic ID token fallback** — builds a Codex-parseable placeholder JWT when the source has no real `id_token`.
 - **Custom authorization header** — optionally provide per-account authorization tokens, separated by comma, Chinese comma, or newline.
 - **Batch export** — converts multiple files and downloads a ZIP with one JSON file per account.
-- **Multilingual UI** — English by default, with Chinese and Russian available in the language picker.
+- **Multilingual UI and README** — English by default, with Chinese and Russian available from the UI picker and README language links.
 - **Polished local UI** — light / dark / system theme, accent color presets, auto-contrast text, drag-and-drop, copy, and download actions.
 - **No server dependency** — everything runs inside the browser; tokens never leave the page.
 
