@@ -40,6 +40,7 @@
 - **JWT 增强** — 从 `accessToken` / `id_token` payload 中提取邮箱、账号 ID、用户 ID、计划类型和过期时间。
 - **合成 ID token fallback** — 源数据缺少真实 `id_token` 时，构造 Codex 可解析的占位 JWT。
 - **自定义 authorization header** — 可按账号提供 authorization token，支持英文逗号、中文逗号或换行分隔。
+- **可选油猴脚本自动填充** — 安装 Greasy Fork 脚本后，可自动读取当前 ChatGPT Web Session 并填入转换器输入框。
 - **批量导出** — 多文件转换后下载 ZIP，每个账号一个 JSON 文件。
 - **多语言 UI 和 README** — 默认英文，UI 语言选择器和 README 链接均支持中文、俄文。
 - **精致本地 UI** — 亮色 / 暗色 / 跟随系统主题、强调色预设、自动文字对比度、拖拽、复制、下载。
@@ -52,6 +53,21 @@ https://converter.khixang.cc.cd/
 ```
 
 [**打开转换器**](https://converter.khixang.cc.cd/)
+
+### 可选：安装自动填充油猴脚本
+
+如果不想手动复制 `https://chatgpt.com/api/auth/session`，可以安装下面的 userscript：
+
+[**安装 GPT Session Converter Autofill**](https://update.greasyfork.org/scripts/585520/GPT%20Session%20Converter%20Autofill.user.js)
+
+使用流程：
+
+1. 登录后打开或刷新 `https://chatgpt.com/`。
+2. userscript 会把当前 ChatGPT Web Session 保存到脚本管理器的本地存储。
+3. 打开转换器。如果输入框为空，脚本会自动填入 Session JSON 并触发转换。
+4. Team / Codex Personal Access Token 场景下，在转换器的 `Authorization Token` 输入框填写 token 后下载结果。
+
+userscript 不会把 token 上传到任何服务器。捕获到的 Session JSON 只保存在脚本管理器本地存储中，并会在 10 分钟后过期。
 
 ## 支持输入
 

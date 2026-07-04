@@ -40,6 +40,7 @@
 - **JWT enrichment** — извлекает email, account ID, user ID, plan type и expiry из payload `accessToken` / `id_token`, если данные доступны.
 - **Synthetic ID token fallback** — создает placeholder JWT, который Codex может разобрать, если в источнике нет настоящего `id_token`.
 - **Пользовательский authorization header** — можно указать authorization token для каждого account; разделители: comma, Chinese comma или новая строка.
+- **Опциональное автозаполнение через userscript** — установите скрипт с Greasy Fork, чтобы автоматически получить текущую ChatGPT Web Session и заполнить input конвертера.
 - **Batch export** — преобразует несколько файлов и скачивает ZIP, где каждый account сохранен отдельным JSON файлом.
 - **Многоязычные UI и README** — по умолчанию English, Chinese и Russian доступны через language picker и ссылки README.
 - **Удобный локальный UI** — light / dark / system theme, accent color presets, automatic text contrast, drag-and-drop, copy и download.
@@ -52,6 +53,21 @@ https://converter.khixang.cc.cd/
 ```
 
 [**Открыть конвертер**](https://converter.khixang.cc.cd/)
+
+### Опционально: установить userscript для автозаполнения
+
+Если вы не хотите вручную копировать `https://chatgpt.com/api/auth/session`, установите userscript ниже:
+
+[**Установить GPT Session Converter Autofill**](https://update.greasyfork.org/scripts/585520/GPT%20Session%20Converter%20Autofill.user.js)
+
+Как это работает:
+
+1. Откройте или обновите `https://chatgpt.com/` после входа в аккаунт.
+2. Userscript сохранит текущую ChatGPT Web Session локально в storage менеджера userscript.
+3. Откройте конвертер. Если input пустой, скрипт автоматически вставит Session JSON и запустит conversion.
+4. Для Team / Codex Personal Access Token заполните поле `Authorization Token` в конвертере и скачайте результат.
+
+Userscript не загружает token ни на какой сервер. Полученная Session JSON хранится только локально в менеджере userscript и истекает через 10 минут.
 
 ## Поддерживаемые входные данные
 

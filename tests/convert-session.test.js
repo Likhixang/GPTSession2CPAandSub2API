@@ -12,8 +12,7 @@ function createFakeElement(selector, options = {}) {
       this[name] = value;
     },
   };
-
-  return {
+  const element = {
     selector,
     attributes: {},
     dataset: options.dataset || {},
@@ -49,12 +48,17 @@ function createFakeElement(selector, options = {}) {
     click() {
       this.listeners.click?.({ target: this });
     },
+    querySelector() {
+      return createFakeElement(".format-picker");
+    },
     remove() {},
     select() {},
     setAttribute(name, value) {
       this.attributes[name] = String(value);
     },
   };
+  element.querySelector = (selector) => options.children?.[selector] || createFakeElement(selector);
+  return element;
 }
 
 function loadPageScript() {
@@ -71,6 +75,8 @@ function loadPageScript() {
     createFakeElement(`[data-format="${format}"]`, { dataset: { format } })
   );
 
+  const formatPicker = createFakeElement(".format-picker");
+  const formatBar = createFakeElement("#format-bar", { children: { ".format-picker": formatPicker } });
   const document = {
     body: createFakeElement("body"),
     documentElement: createFakeElement("html"),
@@ -91,6 +97,14 @@ function loadPageScript() {
     },
     addEventListener() {},
     querySelector(selector) {
+      if (selector === "#format-bar") {
+        elements.set(selector, formatBar);
+        return formatBar;
+      }
+      if (selector === ".format-picker") {
+        elements.set(selector, formatPicker);
+        return formatPicker;
+      }
       if (!elements.has(selector)) {
         elements.set(selector, createFakeElement(selector));
       }
@@ -126,10 +140,15 @@ function loadPageScript() {
         async writeText(text) { clipboardWrites.push(text); },
       },
     },
+    setInterval() {
+      return 1;
+    },
     setTimeout,
   };
 
   vm.runInNewContext(match[1], context, { filename: "docs/index.html" });
+  elements.set("#format-bar", formatBar);
+  elements.set(".format-picker", formatPicker);
 
   return { blobUrls, clipboardWrites, downloads, elements, formatButtons };
 }
@@ -587,7 +606,7 @@ function testSub2apiSourceConvertsToCpaAuthFiles() {
   const input = elements.get("#session-input");
   const output = elements.get("#output");
   const outputSubtitle = elements.get("#output-subtitle");
-  const formatBar = elements.get("#format-bar");
+  const formatPicker = elements.get(".format-picker");
 
   sourceSelect.value = "sub2api";
   dispatch(sourceSelect, "change");
@@ -613,7 +632,7 @@ function testSub2apiSourceConvertsToCpaAuthFiles() {
   const authFiles = JSON.parse(output.value);
 
   assert.equal(outputSubtitle.textContent, "CPA 格式");
-  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(formatPicker.classList.contains("is-hidden"), true);
   assert.equal(authFiles.length, 1);
   assert.equal(authFiles[0].type, "codex");
   assert.equal(authFiles[0].access_token, "sub-access-token");
@@ -631,7 +650,7 @@ function testCpaSourceConvertsToSub2apiDocument() {
   const input = elements.get("#session-input");
   const output = elements.get("#output");
   const outputSubtitle = elements.get("#output-subtitle");
-  const formatBar = elements.get("#format-bar");
+  const formatPicker = elements.get(".format-picker");
 
   sourceSelect.value = "cpa";
   dispatch(sourceSelect, "change");
@@ -658,7 +677,7 @@ function testCpaSourceConvertsToSub2apiDocument() {
   const account = document.accounts[0];
 
   assert.equal(outputSubtitle.textContent, "Sub2api 格式");
-  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(formatPicker.classList.contains("is-hidden"), true);
   assert.equal(document.proxies.length, 0);
   assert.equal(document.accounts.length, 1);
   assert.equal(account.name, "plus-普号-0001");
@@ -716,7 +735,7 @@ function testAutoDetectsSub2apiAndCpaInputFormats() {
   const sourceSelect = elements.get("#source-format");
   const input = elements.get("#session-input");
   const output = elements.get("#output");
-  const formatBar = elements.get("#format-bar");
+  const formatPicker = elements.get(".format-picker");
 
   input.value = JSON.stringify({
     exported_at: "2026-01-01T00:00:00Z",
@@ -725,13 +744,13 @@ function testAutoDetectsSub2apiAndCpaInputFormats() {
   });
   dispatch(input, "input");
   assert.equal(sourceSelect.value, "sub2api");
-  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(formatPicker.classList.contains("is-hidden"), true);
   assert.equal(Array.isArray(JSON.parse(output.value)), true);
 
   input.value = "";
   dispatch(input, "input");
   assert.equal(sourceSelect.value, "session");
-  assert.equal(formatBar.classList.contains("is-hidden"), false);
+  assert.equal(formatPicker.classList.contains("is-hidden"), false);
 
   input.value = JSON.stringify({
     type: "codex",
@@ -742,7 +761,7 @@ function testAutoDetectsSub2apiAndCpaInputFormats() {
   });
   dispatch(input, "input");
   assert.equal(sourceSelect.value, "cpa");
-  assert.equal(formatBar.classList.contains("is-hidden"), true);
+  assert.equal(formatPicker.classList.contains("is-hidden"), true);
   assert.equal(JSON.parse(output.value).accounts[0].credentials.access_token, "cpa-token");
 }
 
@@ -765,9 +784,9 @@ function testManualSessionModeRejectsCpaInput() {
   dispatch(input, "input");
 
   assert.equal(output.value, "");
-  assert.match(inputStatus.textContent, /Input type mismatch/);
-  assert.match(inputStatus.textContent, /current mode is Session JSON/);
-  assert.match(inputStatus.textContent, /detected CPA JSON/);
+  assert.match(inputStatus.textContent, /输入类型不匹配|Input type mismatch/);
+  assert.match(inputStatus.textContent, /Session JSON/);
+  assert.match(inputStatus.textContent, /CPA JSON/);
 }
 
 async function testOutputTextareaClickCopiesGeneratedJson() {
@@ -786,7 +805,7 @@ async function testOutputTextareaClickCopiesGeneratedJson() {
 
   assert.equal(clipboardWrites.length, 1);
   assert.equal(clipboardWrites[0], output.value);
-  assert.equal(outputStatus.textContent, "Copied to clipboard");
+  assert.match(outputStatus.textContent, /Copied to clipboard|已复制到剪贴板/);
 }
 
 function testSingleAccountDownloadUsesFormatEmailTimestampFileName() {

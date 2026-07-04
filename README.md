@@ -40,6 +40,7 @@
 - **JWT enrichment** — extracts email, account ID, user ID, plan type, and expiry from `accessToken` / `id_token` payloads when available.
 - **Synthetic ID token fallback** — builds a Codex-parseable placeholder JWT when the source has no real `id_token`.
 - **Custom authorization header** — optionally provide per-account authorization tokens, separated by comma, Chinese comma, or newline.
+- **Optional userscript autofill** — install the Greasy Fork userscript to capture your current ChatGPT Web Session and autofill the converter input.
 - **Batch export** — converts multiple files and downloads a ZIP with one JSON file per account.
 - **Multilingual UI and README** — English by default, with Chinese and Russian available from the UI picker and README language links.
 - **Polished local UI** — light / dark / system theme, accent color presets, auto-contrast text, drag-and-drop, copy, and download actions.
@@ -52,6 +53,21 @@ https://converter.khixang.cc.cd/
 ```
 
 [**Open the converter**](https://converter.khixang.cc.cd/)
+
+### Optional: install the autofill userscript
+
+If you do not want to copy `https://chatgpt.com/api/auth/session` manually, install the userscript below:
+
+[**Install GPT Session Converter Autofill**](https://update.greasyfork.org/scripts/585520/GPT%20Session%20Converter%20Autofill.user.js)
+
+How it works:
+
+1. Open or refresh `https://chatgpt.com/` while logged in.
+2. The userscript captures the current ChatGPT Web Session locally in the userscript manager storage.
+3. Open the converter. If the input box is empty, the script autofills the Session JSON and triggers conversion.
+4. For Team / Codex Personal Access Token usage, fill the converter's `Authorization Token` box, then download the result.
+
+The userscript does not upload tokens to any server. The captured Session JSON is stored locally by the userscript manager and expires after 10 minutes.
 
 ## Supported Inputs
 
