@@ -1019,7 +1019,7 @@
             <textarea id="session-input" spellcheck="false" placeholder='{"user":{"email":"mark@example.com"},"expires":"2026-08-06T14:29:36.155Z","account":{"id":"...","planType":"plus"},"accessToken":"...","sessionToken":"..."}'></textarea>
 
             <!-- Custom Auth Tokens -->
-            <div id="auth-tokens-container" style="display:none; margin-top:10px;">
+            <div id="auth-tokens-container" style="display:block; margin-top:10px;">
               <div style="font-size:0.78rem; font-weight:600; color:var(--fg-tertiary); margin-bottom:4px; text-transform:uppercase; letter-spacing:0.04em;">Authorization Token</div>
               <textarea id="auth-tokens-input" spellcheck="false" placeholder="留空默认每账号用自己的 Bearer accessToken。多个账号可用英文逗号、中文逗号或换行分隔" style="display:block; width:100%; min-height:64px; padding:8px 10px; border:1px solid var(--separator-strong); border-radius:var(--radius-sm); background:var(--input-bg); color:var(--fg); font-family:var(--mono); font-size:0.8rem; outline:none; box-sizing:border-box; resize:vertical;"></textarea>
               <div id="auth-tokens-error" style="display:none; margin-top:4px; font-size:0.78rem; color:var(--red);"></div>
@@ -2067,6 +2067,8 @@
           if (elements.inputSubtitle) elements.inputSubtitle.textContent = "粘贴或拖入 JSON 文件";
           const formatPicker = elements.formatBar ? elements.formatBar.querySelector(".format-picker") : null;
           if (formatPicker) formatPicker.classList.toggle("is-hidden", next !== "session");
+          if (elements.authTokensContainer) elements.authTokensContainer.style.display = next === "session" ? "block" : "none";
+          if (next !== "session" && elements.authTokensError) elements.authTokensError.style.display = "none";
           if (!options.silent && elements.inputStatus) {
             const label = getSourceFormatLabel(next);
             setStatus(elements.inputStatus, I18N[currentLanguage].autoDetected(label), "ok");
@@ -2149,13 +2151,7 @@
           const converted = [];
           const skipped = [];
           const now = new Date();
-
-          // 显示 / 隐藏 token 输入框
-          if (sources.length > 0) {
-            elements.authTokensContainer.style.display = "block";
-          } else {
-            elements.authTokensContainer.style.display = "none";
-          }
+          if (elements.authTokensContainer) elements.authTokensContainer.style.display = "block";
 
           // 解析 token
           const tokens = getParsedTokens();
@@ -2307,7 +2303,7 @@
           if (!text.trim()) {
             state.converted = []; state.skipped = []; state.sessions = [];
             if (!elements.sourceFormatTouched) applySourceFormat("session", { silent: true });
-            elements.authTokensContainer.style.display = "none";
+            else if (elements.authTokensContainer) elements.authTokensContainer.style.display = state.sourceFormat === "session" ? "block" : "none";
             updateOutput();
             setStatus(elements.inputStatus, t("waitingInput"), "");
             return;
